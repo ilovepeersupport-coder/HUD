@@ -4,22 +4,23 @@ import { useCallback, useMemo } from 'react';
 import {
   Activity,
   AlertTriangle,
-  CheckCircle2,
   Cloud,
   Database,
   GitBranch,
   Triangle,
 } from 'lucide-react';
 import type { DeployHealthSummary } from './DeploymentsPanel';
-import type { CiState } from '@/lib/github/types';
-import type { RepoSummary } from '@/lib/github/types';
+import type { CiState, RepoSummary } from '@/lib/github/types';
 
 interface StatusHeroProps {
   deployHealth: DeployHealthSummary;
   alertCount: number;
   storageMode: 'upstash' | 'ephemeral';
   repos: RepoSummary[];
+  /** Tall TV numbers — only for kiosk/TV when requested. */
   large?: boolean;
+  /** Compact horizontal strip (default) so panels keep vertical space. */
+  compact?: boolean;
   onOpenAlerts?: () => void;
   onOpenDeployments?: () => void;
 }
@@ -55,6 +56,13 @@ const TONE_CLASS = {
   muted: 'text-slate-500',
 } as const;
 
+const DOT_CLASS = {
+  ok: 'bg-emerald-400 shadow-[0_0_6px_#10b981]',
+  warn: 'bg-amber-400 shadow-[0_0_6px_#f59e0b]',
+  bad: 'bg-red-500 shadow-[0_0_6px_#ef4444]',
+  muted: 'bg-slate-500',
+} as const;
+
 function ciRollup(repos: RepoSummary[]): { value: string; tone: 'ok' | 'warn' | 'bad' | 'muted' } {
   if (repos.length === 0) return { value: '—', tone: 'muted' };
   const counts: Record<CiState, number> = {
@@ -78,6 +86,7 @@ export function StatusHero({
   storageMode,
   repos,
   large = false,
+  compact = true,
   onOpenAlerts,
   onOpenDeployments,
 }: StatusHeroProps) {
@@ -98,10 +107,10 @@ export function StatusHero({
     }),
     [storageMode],
   );
-
-  const numClass = large
-    ? 'font-hud-display text-3xl font-bold tabular-nums tracking-wider md:text-4xl'
-    : 'font-hud-display text-2xl font-bold tabular-nums tracking-wider md:text-3xl';
+  const cloud = useMemo(
+    () => healthNumber(deployHealth.cloudflare),
+    [deployHealth.cloudflare],
+  );
 
   const cells: Array<{
     id: string;
@@ -109,89 +118,86 @@ export function StatusHero({
     icon: typeof Triangle;
     value: string;
     tone: 'ok' | 'warn' | 'bad' | 'muted';
-    detail?: string;
     onClick?: () => void;
   }> = [
-    {
-      id: 'vercel',
-      label: 'DEPLOYS',
-      icon: Triangle,
-      ...vercel,
-      onClick: onOpenDeployments,
-    },
-    {
-      id: 'uptime',
-      label: 'UPTIME',
-      icon: Activity,
-      ...uptime,
-      onClick: onOpenDeployments,
-    },
-    {
-      id: 'ci',
-      label: 'CI',
-      icon: GitBranch,
-      ...ci,
-      detail: ci.tone === 'bad' ? 'failing' : ci.tone === 'warn' ? 'pending' : 'passing',
-    },
-    {
-      id: 'alerts',
-      label: 'ALERTS',
-      icon: AlertTriangle,
-      ...alerts,
-      onClick: onOpenAlerts,
-    },
-    {
-      id: 'store',
-      label: 'STORE',
-      icon: Database,
-      ...store,
-    },
+    { id: 'vercel', label: 'DEPLOYS', icon: Triangle, ...vercel, onClick: onOpenDeployments },
+    { id: 'uptime', label: 'UPTIME', icon: Activity, ...uptime, onClick: onOpenDeployments },
+    { id: 'ci', label: 'CI', icon: GitBranch, ...ci },
+    { id: 'cf', label: 'CF', icon: Cloud, ...cloud, onClick: onOpenDeployments },
+    { id: 'alerts', label: 'ALERTS', icon: AlertTriangle, ...alerts, onClick: onOpenAlerts },
+    { id: 'store', label: 'STORE', icon: Database, ...store },
   ];
 
-  const cloud = healthNumber(deployHealth.cloudflare);
+  if (compact && !large) {
+    return (
+      <section
+        className="hud-panel hud-corners flex shrink-0 items-stretch overflow-hidden rounded-sm"
+        aria-label="Status summary"
+      >
+        <div className="flex min-w-0 flex-1 divide-x divide-cyan-500/15">
+          {cells.map((cell) => {
+            const Icon = cell.icon;
+            const className = `flex min-w-0 flex-1 items-center gap-2 px-2.5 py-1.5 text-left transition ${
+              cell.onClick ? 'cursor-pointer hover:bg-cyan-500/10' : ''
+            }`;
+            const body = (
+              <>
+                <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${DOT_CLASS[cell.tone]}`} />
+                <Icon className="hidden h-3 w-3 shrink-0 text-cyan-500/80 sm:block" />
+                <span className="font-hud-mono hidden text-[8px] tracking-[0.14em] text-slate-500 uppercase xl:inline">
+                  {cell.label}
+                </span>
+                <span
+                  className={`font-hud-display text-sm font-bold tabular-nums tracking-wide ${TONE_CLASS[cell.tone]}`}
+                >
+                  {cell.value}
+                </span>
+              </>
+            );
+            if (cell.onClick) {
+              return (
+                <button key={cell.id} type="button" onClick={cell.onClick} className={className}>
+                  {body}
+                </button>
+              );
+            }
+            return (
+              <div key={cell.id} className={className}>
+                {body}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    );
+  }
+
+  const numClass = large
+    ? 'font-hud-display text-3xl font-bold tabular-nums tracking-wider md:text-4xl'
+    : 'font-hud-display text-xl font-bold tabular-nums tracking-wider md:text-2xl';
 
   return (
     <section
       className="hud-panel hud-corners shrink-0 overflow-hidden rounded-sm"
       aria-label="Status summary"
     >
-      <div className="flex items-center justify-between border-b border-cyan-500/15 px-3 py-1.5">
-        <p className="font-hud-mono text-[9px] tracking-[0.2em] text-cyan-500/80 uppercase">
-          Command status
-        </p>
-        <span className="font-hud-mono flex items-center gap-1.5 text-[9px] text-slate-500">
-          <Cloud className="h-3 w-3" />
-          CF {cloud.value}
-        </span>
-      </div>
-      <div className="grid grid-cols-2 gap-px bg-cyan-500/10 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid grid-cols-3 gap-px bg-cyan-500/10 sm:grid-cols-6">
         {cells.map((cell) => {
           const Icon = cell.icon;
-          const interactive = Boolean(cell.onClick);
+          const className = `flex flex-col gap-0.5 bg-[var(--hud-bg-elevated)] px-2.5 py-2 text-left ${
+            cell.onClick ? 'cursor-pointer transition hover:bg-cyan-950/40' : ''
+          } ${large ? 'py-3' : ''}`;
           const body = (
             <>
-              <span className="font-hud-mono flex items-center gap-1.5 text-[9px] tracking-[0.16em] text-slate-500 uppercase">
+              <span className="font-hud-mono flex items-center gap-1 text-[8px] tracking-[0.14em] text-slate-500 uppercase">
+                <span className={`h-1.5 w-1.5 rounded-full ${DOT_CLASS[cell.tone]}`} />
                 <Icon className="h-3 w-3 text-cyan-500/80" />
                 {cell.label}
               </span>
               <span className={`${numClass} ${TONE_CLASS[cell.tone]}`}>{cell.value}</span>
-              {'detail' in cell && cell.detail ? (
-                <span className="font-hud-mono text-[9px] text-slate-500">{cell.detail}</span>
-              ) : cell.id === 'alerts' ? (
-                <span className="font-hud-mono text-[9px] text-slate-500">
-                  {alertCount > 0 ? 'active' : 'clear'}
-                </span>
-              ) : cell.id === 'store' ? (
-                <span className="font-hud-mono text-[9px] text-slate-500">
-                  {storageMode === 'upstash' ? 'redis' : 'ephemeral'}
-                </span>
-              ) : null}
             </>
           );
-          const className = `flex flex-col gap-1 bg-[var(--hud-bg-elevated)] px-3 py-3 text-left ${
-            interactive ? 'cursor-pointer transition hover:bg-cyan-950/40' : ''
-          } ${large ? 'py-4' : ''}`;
-          if (interactive) {
+          if (cell.onClick) {
             return (
               <button key={cell.id} type="button" onClick={cell.onClick} className={className}>
                 {body}
@@ -205,17 +211,10 @@ export function StatusHero({
           );
         })}
       </div>
-      {alertCount === 0 && (
-        <div className="hidden items-center gap-1.5 border-t border-cyan-500/10 px-3 py-1 font-hud-mono text-[9px] text-emerald-400/70 sm:flex">
-          <CheckCircle2 className="h-3 w-3" />
-          All monitored channels nominal
-        </div>
-      )}
     </section>
   );
 }
 
-/** Tiny helper for layout hook consumers that need a stable noop. */
 export function useStatusHeroNoop() {
   return useCallback(() => undefined, []);
 }

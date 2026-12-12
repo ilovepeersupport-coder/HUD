@@ -77,5 +77,6 @@ export function useLayoutPrefs() {
     togglePin,
     moveZone,
     tv: prefs.preset === 'tv',
+    isDenseWall: prefs.preset === 'full' || prefs.preset === 'tv',
   };
 }
