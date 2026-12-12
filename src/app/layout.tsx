@@ -1,25 +1,25 @@
 import type { Metadata } from 'next';
-import { JetBrains_Mono, Orbitron, Space_Grotesk } from 'next/font/google';
+import localFont from 'next/font/local';
 import './globals.css';
 
-const orbitron = Orbitron({
-  subsets: ['latin'],
+const orbitron = localFont({
+  src: '../../node_modules/@fontsource-variable/orbitron/files/orbitron-latin-wght-normal.woff2',
   variable: '--font-orbitron',
-  weight: ['500', '600', '700', '800'],
+  weight: '400 900',
   display: 'swap',
 });
 
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ['latin'],
+const jetbrainsMono = localFont({
+  src: '../../node_modules/@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2',
   variable: '--font-jetbrains-mono',
-  weight: ['400', '500', '600', '700'],
+  weight: '100 800',
   display: 'swap',
 });
 
-const spaceGrotesk = Space_Grotesk({
-  subsets: ['latin'],
+const spaceGrotesk = localFont({
+  src: '../../node_modules/@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2',
   variable: '--font-space-grotesk',
-  weight: ['400', '500', '600', '700'],
+  weight: '300 700',
   display: 'swap',
 });
 
