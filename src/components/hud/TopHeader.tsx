@@ -11,6 +11,7 @@ import {
   Radio,
   RefreshCw,
   Rocket,
+  Settings,
   ShieldCheck,
   Triangle,
   Wifi,
@@ -42,6 +43,7 @@ interface TopHeaderProps {
   onManualSync: () => void;
   onReplayBoot: () => void;
   onLogout: () => void;
+  onOpenSettings?: () => void;
   kioskActive?: boolean;
 }
 
@@ -168,6 +170,7 @@ export function TopHeader({
   onManualSync,
   onReplayBoot,
   onLogout,
+  onOpenSettings,
   kioskActive = false,
 }: TopHeaderProps) {
   const remaining = rateLimit?.remaining;
@@ -355,6 +358,18 @@ export function TopHeader({
         >
           <Power className="h-3.5 w-3.5" />
         </button>
+
+        {onOpenSettings && (
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            title="Open settings"
+            className="flex cursor-pointer items-center justify-center rounded-sm border border-cyan-500/25 bg-cyan-950/30 p-1.5 text-cyan-300/80 transition hover:border-cyan-400/60 hover:text-cyan-100"
+            aria-label="Open settings"
+          >
+            <Settings className="h-3.5 w-3.5" />
+          </button>
+        )}
 
         <button
           type="button"

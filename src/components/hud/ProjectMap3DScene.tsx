@@ -74,7 +74,7 @@ interface MapEdge {
 }
 
 function resolveRepoHealth(repo: RepoSummary, vercel: VercelProjectSummary | null): CiState {
-  let state = repo.ciStatus;
+  const state = repo.ciStatus;
   const dep = vercel?.latestProduction?.state?.toUpperCase() ?? null;
   if (dep === 'ERROR') {
     return state === 'neutral' || state === 'success' ? 'failure' : state;
@@ -654,7 +654,7 @@ function CrewBotNode({
   const radius = 3.35;
   const color = botAccentHex(bot.accent);
 
-  useFrame((state, delta) => {
+  useFrame((state) => {
     if (!ref.current) return;
     const t = state.clock.elapsedTime;
     const orbit = angle + (reducedMotion ? 0 : t * 0.22);

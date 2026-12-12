@@ -262,6 +262,35 @@ export function ProjectMap3D({
       className="hud-panel hud-corners relative h-full min-h-0 flex-1 overflow-hidden rounded-sm"
       onPointerDown={bumpInteraction}
     >
+      {/* Mobile / tablet fallback — 3D canvas is heavy on small screens */}
+      <div className="hud-scroll absolute inset-0 z-10 overflow-y-auto bg-[#02070f] p-3 md:hidden">
+        <p className="font-hud-mono mb-3 text-[10px] tracking-[0.16em] text-cyan-500 uppercase">
+          Constellation list · rotate device for 3D
+        </p>
+        <ul className="space-y-2 font-hud-mono">
+          {repos.map((repo) => (
+            <li key={repo.fullName}>
+              <button
+                type="button"
+                onClick={() => handleSelectAndFocus(repo)}
+                className={`flex w-full cursor-pointer flex-col rounded-sm border px-3 py-2.5 text-left transition ${
+                  effectiveSelected?.fullName === repo.fullName
+                    ? 'border-cyan-300/70 bg-cyan-500/15'
+                    : 'border-cyan-500/20 bg-[#020a15]/85 hover:border-cyan-400/45'
+                }`}
+              >
+                <span className="truncate text-xs text-cyan-50">{repo.name}</span>
+                <span className="mt-0.5 truncate text-[10px] text-slate-500">
+                  {repo.language || 'n/a'} · CI {repo.ciStatus} ·{' '}
+                  {Math.round(repo.activityScore * 100)}% activity
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div className="absolute inset-0 hidden md:block">
       <ProjectMap3DScene
         repos={repos}
         selectedFullName={effectiveSelected?.fullName ?? null}
@@ -281,7 +310,9 @@ export function ProjectMap3D({
         onMinimapSync={setMinimapDots}
         idleTourHighlightIndex={idleTour && !reducedMotion ? idleTourIndex : -1}
       />
+      </div>
 
+      <div className="hidden md:contents">
       <MapControls
         searchQuery={searchQuery}
         onSearchQueryChange={setSearchQuery}
@@ -352,6 +383,7 @@ export function ProjectMap3D({
           onInspectRepo={onInspectRepo}
         />
       )}
+      </div>
     </section>
   );
 }
