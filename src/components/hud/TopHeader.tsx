@@ -21,6 +21,7 @@ import type { RateLimitInfo } from '@/lib/github/types';
 import type { HudViewMode } from '@/lib/jarvis/local-commands';
 import type { DeployHealthSummary } from './DeploymentsPanel';
 import { AlertsChip } from './AlertsSystem';
+import { SfxControls } from './SfxControls';
 
 export type { HudViewMode };
 
@@ -303,6 +304,8 @@ export function TopHeader({
         </div>
 
         <AlertsChip count={alertCount} onClick={onOpenAlerts} />
+
+        <SfxControls compact />
 
         {limit !== null && limit !== undefined && (
           <div

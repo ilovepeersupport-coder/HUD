@@ -11,6 +11,7 @@ import {
   type HudViewMode,
   type LocalJarvisActionType,
 } from '@/lib/jarvis/local-commands';
+import { playSfx } from '@/lib/sfx';
 import type {
   RateLimitInfo,
   RepoDetailsApiResponse,
@@ -72,6 +73,7 @@ export function HudShell({
   const [largeType, setLargeType] = useState(false);
   const [alertsRefreshKey, setAlertsRefreshKey] = useState(0);
   const [focusBotName, setFocusBotName] = useState<string | null>(null);
+  const prevViewRef = useRef<HudViewMode>('dashboard');
 
   const [repos, setRepos] = useState<RepoSummary[]>(initialReposData?.repos ?? []);
   const [authMode, setAuthMode] = useState<'authenticated' | 'public_fallback'>(
@@ -452,6 +454,27 @@ export function HudShell({
   useEffect(() => {
     if (viewMode === 'alerts') setAlertsOpen(true);
   }, [viewMode]);
+
+  useEffect(() => {
+    if (prevViewRef.current !== viewMode) {
+      playSfx('open');
+      prevViewRef.current = viewMode;
+    }
+  }, [viewMode]);
+
+  const overlayPrevRef = useRef({ paletteOpen: false, helpOpen: false, briefingOpen: false, alertsOpen: false });
+  useEffect(() => {
+    const prev = overlayPrevRef.current;
+    if (paletteOpen && !prev.paletteOpen) playSfx('open');
+    if (!paletteOpen && prev.paletteOpen) playSfx('close');
+    if (helpOpen && !prev.helpOpen) playSfx('open');
+    if (!helpOpen && prev.helpOpen) playSfx('close');
+    if (briefingOpen && !prev.briefingOpen) playSfx('open');
+    if (!briefingOpen && prev.briefingOpen) playSfx('close');
+    if (alertsOpen && !prev.alertsOpen) playSfx('open');
+    if (!alertsOpen && prev.alertsOpen) playSfx('close');
+    overlayPrevRef.current = { paletteOpen, helpOpen, briefingOpen, alertsOpen };
+  }, [alertsOpen, briefingOpen, helpOpen, paletteOpen]);
 
   const activeDetails = selectedRepo ? detailsByFullName[selectedRepo.fullName] ?? null : null;
 

@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ALLOWED_GITHUB_USERNAME, OPERATOR_DISPLAY_NAME } from '@/lib/auth/types';
+import { playSfx, unlockSfx } from '@/lib/sfx';
 
 interface BootSequenceProps {
   onComplete: () => void;
@@ -19,11 +20,14 @@ const BOOT_STEPS = [
 
 export function BootSequence({ onComplete, reducedMotion }: BootSequenceProps) {
   const [progress, setProgress] = useState(reducedMotion ? 100 : 0);
+  const whooshPlayed = useRef(false);
+  const powerPlayed = useRef(false);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' || event.key === ' ' || event.key === 'Enter') {
         event.preventDefault();
+        unlockSfx();
         onComplete();
       }
     };
@@ -40,6 +44,14 @@ export function BootSequence({ onComplete, reducedMotion }: BootSequenceProps) {
       const elapsed = now - start;
       const pct = Math.min(100, Math.round((elapsed / durationMs) * 100));
       setProgress(pct);
+      if (!whooshPlayed.current && pct >= 8) {
+        whooshPlayed.current = true;
+        playSfx('bootWhoosh');
+      }
+      if (!powerPlayed.current && pct >= 55) {
+        powerPlayed.current = true;
+        playSfx('bootPower');
+      }
       if (elapsed >= durationMs) {
         onComplete();
         return;

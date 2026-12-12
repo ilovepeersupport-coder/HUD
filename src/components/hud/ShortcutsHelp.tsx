@@ -19,6 +19,7 @@ const ROWS: Array<{ keys: string; action: string }> = [
   { keys: 'B', action: 'Replay boot sequence' },
   { keys: 'Space (hold)', action: 'Push-to-talk JARVIS' },
   { keys: 'Esc', action: 'Close overlays / exit kiosk' },
+  { keys: 'M', action: 'Toggle UI sound effects' },
 ];
 
 export function ShortcutsHelp({ open, onClose }: ShortcutsHelpProps) {

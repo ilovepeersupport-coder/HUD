@@ -31,6 +31,7 @@ import type {
 } from '@/lib/jarvis/types';
 import type { RepoSummary } from '@/lib/github/types';
 import type { HudViewMode } from '@/lib/jarvis/local-commands';
+import { playSfx } from '@/lib/sfx';
 
 const MUTE_STORAGE_KEY = 'hud_jarvis_muted_v1';
 const LOG_OPEN_STORAGE_KEY = 'hud_jarvis_log_open_v1';
@@ -240,6 +241,11 @@ export function JarvisCommandBar({
             ? `${botName} says: ${cmd.message}`
             : cmd.message;
         speakJarvis(spoken, muted);
+        if (cmd.status === 'answered' || cmd.status === 'handed_off') {
+          playSfx('success');
+        } else if (cmd.status === 'error') {
+          playSfx('error');
+        }
       }
     } catch {
       // keep last known log
@@ -404,6 +410,7 @@ export function JarvisCommandBar({
             setWebhookConfigured(payload.webhookConfigured);
           }
           speakJarvis(local.message, muted);
+          playSfx(local.status === 'error' ? 'error' : 'confirm');
           setInput('');
           inputRef.current = '';
           return;
@@ -434,6 +441,7 @@ export function JarvisCommandBar({
           const err =
             payload.error || payload.command?.message || 'JARVIS command uplink failed.';
           setNotice(err);
+          playSfx('error');
           if (err.toUpperCase().includes('WEBHOOK NOT CONFIGURED')) {
             speakJarvis('Webhook not configured.', muted);
           }
@@ -441,6 +449,7 @@ export function JarvisCommandBar({
         }
 
         speakJarvis('Command sent.', muted);
+        playSfx('confirm');
       } catch {
         setNotice('Unable to reach JARVIS command endpoint.');
       } finally {
@@ -471,6 +480,8 @@ export function JarvisCommandBar({
       if (payload.command) upsertCommand(payload.command);
     });
   }, [applyAction, muted, suggestion, upsertCommand]);
+
+  const listeningPrevRef = useRef(false);
 
   const {
     supported: voiceSupported,
@@ -504,6 +515,12 @@ export function JarvisCommandBar({
   });
 
   interimRef.current = interimTranscript;
+
+  useEffect(() => {
+    if (listening && !listeningPrevRef.current) playSfx('listenOn');
+    if (!listening && listeningPrevRef.current) playSfx('listenOff');
+    listeningPrevRef.current = listening;
+  }, [listening]);
 
   // Manage continuous wake-word listening
   useEffect(() => {

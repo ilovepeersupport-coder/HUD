@@ -5,6 +5,7 @@ import { AlertTriangle, Bell, Check, Siren, X } from 'lucide-react';
 import { formatRelativeTime } from '@/lib/format';
 import type { AlertsResponse, HudAlert } from '@/lib/hud/types';
 import { speakJarvis } from '@/hooks/useSpeechRecognition';
+import { startAlertKlaxon, stopAlertKlaxon } from '@/lib/sfx';
 
 interface AlertsSystemProps {
   muted: boolean;
@@ -66,6 +67,15 @@ export function AlertsSystem({
     [data],
   );
   const hasCritical = active.some((a) => a.severity === 'critical');
+
+  useEffect(() => {
+    if (hasCritical && active.length > 0) {
+      startAlertKlaxon();
+      return () => stopAlertKlaxon();
+    }
+    stopAlertKlaxon();
+    return undefined;
+  }, [active.length, hasCritical]);
 
   async function acknowledge(alert: HudAlert) {
     await fetch('/api/alerts', {

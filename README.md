@@ -30,6 +30,7 @@ A Tony Stark / JARVIS-inspired full-screen engineering command center built for 
 - **Repo insights** — 12-week heatmap, languages, PR age, contributors; 3D nodes pulse on activity / turn red on CI fail
 - **History charts** — uptime latency + deploy health (Redis or memory), throttled writes
 - **STORE: REDIS / STORE: MEMORY** indicator in the header status strip
+- **Sci-fi SFX** — Web Audio API oscillators/noise (no audio files); click/hover/open/close/confirm/listen/success/error/boot/klaxon; header SFX toggle + volume + **M** mute; respects `prefers-reduced-motion`
 
 ## Local Setup
 
