@@ -4,9 +4,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, Info, X } from 'lucide-react';
 import { useJarvisCommands } from '@/hooks/useJarvisCommands';
+import { useLayoutPrefs } from '@/hooks/useLayoutPrefs';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { speakJarvis } from '@/hooks/useSpeechRecognition';
 import { formatSyncClock } from '@/lib/format';
+import type { PanelId, ZoneConfig } from '@/lib/hud/layout';
 import {
   getTimeOfDayGreeting,
   type HudViewMode,
@@ -20,6 +22,7 @@ import type {
   RepoSummary,
 } from '@/lib/github/types';
 import type { JarvisCommandRecord } from '@/lib/jarvis/types';
+import type { DeploymentsOverviewResponse } from '@/lib/deployments/types';
 import { AlertsSystem } from './AlertsSystem';
 import { BootSequence } from './BootSequence';
 import { BriefingCard } from './BriefingCard';
@@ -35,8 +38,11 @@ import { RepoInsightsPanel } from './RepoInsightsPanel';
 import { RepoInspector } from './RepoInspector';
 import { RepoListSidebar } from './RepoListSidebar';
 import { ShortcutsHelp } from './ShortcutsHelp';
+import { SettingsPanel } from './SettingsPanel';
+import { StatusHero } from './StatusHero';
 import { TimelineView } from './TimelineView';
 import { TopHeader } from './TopHeader';
+import { LayoutPresetBar, ZoneRack } from './ZoneRack';
 
 const AUTO_REFRESH_SECONDS = 60;
 const BOOT_SESSION_KEY = 'hud_boot_seen_v1';
@@ -64,6 +70,7 @@ export function HudShell({
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [briefingOpen, setBriefingOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [alertCount, setAlertCount] = useState(0);
@@ -119,6 +126,8 @@ export function HudShell({
     muted,
     kioskActive,
   });
+
+  const layout = useLayoutPrefs();
 
   const kiosk = useKioskMode({
     active: kioskActive,
@@ -291,6 +300,33 @@ export function HudShell({
     }, 1000);
     return () => window.clearInterval(timer);
   }, [fetchRepos, fetchRepoDetails]);
+
+  // Keep StatusHero healthy even when Ops zone is collapsed
+  useEffect(() => {
+    let cancelled = false;
+    async function loadHealth() {
+      try {
+        const res = await fetch(
+          `/api/deployments/overview${deployForceRefresh ? '?force=1' : ''}`,
+          { cache: 'no-store' },
+        );
+        if (!res.ok || cancelled) return;
+        const payload = (await res.json()) as DeploymentsOverviewResponse;
+        if (cancelled) return;
+        setDeployHealth({
+          vercel: payload.vercel?.health ?? 'unconfigured',
+          cloudflare: payload.cloudflare?.health ?? 'unconfigured',
+          uptime: payload.uptime?.health ?? 'unknown',
+        });
+      } catch {
+        // keep last
+      }
+    }
+    void loadHealth();
+    return () => {
+      cancelled = true;
+    };
+  }, [deployRefreshKey, deployForceRefresh]);
 
   async function handleLogout() {
     try {
@@ -484,6 +520,7 @@ export function HudShell({
         onManualSync={() => void fetchRepos(true)}
         onReplayBoot={() => setShowBoot(true)}
         onLogout={() => void handleLogout()}
+        onOpenSettings={() => setSettingsOpen(true)}
         kioskActive={kioskActive}
       />
 
@@ -537,90 +574,172 @@ export function HudShell({
         </div>
       )}
 
-      <main className="relative flex min-h-0 flex-1 gap-3 overflow-hidden p-3">
-        {viewMode !== 'map3d' && viewMode !== 'timeline' && (
-          <RepoListSidebar
-            repos={repos}
-            selectedFullName={selectedRepo?.fullName ?? null}
-            onSelectRepo={(repo) => setSelectedRepo(repo)}
-            loading={loadingRepos}
-          />
-        )}
-
-        {viewMode === 'dashboard' || viewMode === 'alerts' ? (
-          <>
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden">
-              <RepoInspector
-                selectedRepo={selectedRepo}
-                details={activeDetails}
-                loading={loadingDetails}
-                error={detailsError}
-                onFocusIn3D={() => setViewMode('map3d')}
+      <main className="relative flex min-h-0 flex-1 flex-col gap-2 overflow-hidden p-2 md:gap-3 md:p-3">
+        {(viewMode === 'dashboard' || viewMode === 'alerts') && (
+          <div className="flex shrink-0 items-end justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <StatusHero
+                deployHealth={deployHealth}
+                alertCount={alertCount}
+                storageMode={jarvisStorageMode}
+                repos={repos}
+                large={layout.tv || kioskActive}
+                onOpenAlerts={() => {
+                  setAlertsOpen(true);
+                  setViewMode('alerts');
+                }}
+                onOpenDeployments={() => setViewMode('deployments')}
               />
             </div>
-            <div className="flex w-[340px] shrink-0 flex-col gap-3 overflow-hidden xl:w-[400px]">
-              <div className="min-h-0 basis-[22%] shrink-0 grow-0">
-                <MissionsPanel missions={jarvisMissions} />
-              </div>
-              <div className="min-h-0 flex-1">
+            <LayoutPresetBar preset={layout.prefs.preset} onChange={layout.setPreset} />
+          </div>
+        )}
+
+        <div className="flex min-h-0 flex-1 gap-2 overflow-hidden md:gap-3">
+          {viewMode !== 'map3d' && viewMode !== 'timeline' && viewMode !== 'dashboard' && viewMode !== 'alerts' && (
+            <RepoListSidebar
+              repos={repos}
+              selectedFullName={selectedRepo?.fullName ?? null}
+              onSelectRepo={(repo) => setSelectedRepo(repo)}
+              loading={loadingRepos}
+            />
+          )}
+
+          {viewMode === 'dashboard' || viewMode === 'alerts' ? (
+            <ZoneRack
+              zones={layout.prefs.zones}
+              activeZone={layout.activeZone}
+              onActiveZone={layout.setActiveZone}
+              onToggleCollapse={layout.toggleCollapse}
+              onTogglePin={layout.togglePin}
+              onMoveZone={layout.moveZone}
+              tv={layout.tv}
+            >
+              {(zone: ZoneConfig) => {
+                const show = (id: PanelId) =>
+                  zone.panels.includes(id) && !layout.prefs.hiddenPanels.includes(id);
+                return (
+                  <div className="grid min-h-0 flex-1 grid-cols-1 gap-2 overflow-hidden lg:grid-cols-12 lg:gap-3">
+                    {zone.id === 'code' && (
+                      <>
+                        {show('repos') && (
+                          <div className="min-h-0 lg:col-span-3">
+                            <RepoListSidebar
+                              repos={repos}
+                              selectedFullName={selectedRepo?.fullName ?? null}
+                              onSelectRepo={(repo) => setSelectedRepo(repo)}
+                              loading={loadingRepos}
+                            />
+                          </div>
+                        )}
+                        {show('inspector') && (
+                          <div className="min-h-0 min-w-0 lg:col-span-6">
+                            <RepoInspector
+                              selectedRepo={selectedRepo}
+                              details={activeDetails}
+                              loading={loadingDetails}
+                              error={detailsError}
+                              onFocusIn3D={() => setViewMode('map3d')}
+                            />
+                          </div>
+                        )}
+                        {show('insights') && (
+                          <div className="min-h-0 lg:col-span-3">
+                            <RepoInsightsPanel repo={selectedRepo} />
+                          </div>
+                        )}
+                      </>
+                    )}
+                    {zone.id === 'ops' && (
+                      <>
+                        {show('deployments') && (
+                          <div className="min-h-0 min-w-0 lg:col-span-8">
+                            <DeploymentsPanel
+                              repos={repos}
+                              onOpen3DMap={() => setViewMode('map3d')}
+                              refreshKey={deployRefreshKey}
+                              forceRefresh={deployForceRefresh}
+                              onHealthChange={setDeployHealth}
+                            />
+                          </div>
+                        )}
+                        {show('history') && (
+                          <div className="min-h-0 lg:col-span-4">
+                            <HistoryCharts refreshKey={deployRefreshKey} />
+                          </div>
+                        )}
+                      </>
+                    )}
+                    {zone.id === 'jarvis' && (
+                      <>
+                        {show('missions') && (
+                          <div className="min-h-0 lg:col-span-3">
+                            <MissionsPanel missions={jarvisMissions} />
+                          </div>
+                        )}
+                        {show('bots') && (
+                          <div className="min-h-0 lg:col-span-4">
+                            <BotsPanel
+                              missions={jarvisMissions}
+                              commands={jarvisCommands}
+                              onSend={sendBotMessage}
+                              compact={!layout.tv}
+                              focusBotName={focusBotName}
+                              onFocusBotConsumed={() => setFocusBotName(null)}
+                            />
+                          </div>
+                        )}
+                        {show('timeline') && (
+                          <div className="min-h-0 lg:col-span-5">
+                            <TimelineView compact refreshKey={deployRefreshKey} />
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                );
+              }}
+            </ZoneRack>
+          ) : viewMode === 'deployments' ? (
+            <>
+              <DeploymentsPanel
+                repos={repos}
+                onOpen3DMap={() => setViewMode('map3d')}
+                refreshKey={deployRefreshKey}
+                forceRefresh={deployForceRefresh}
+                onHealthChange={setDeployHealth}
+              />
+              <div className="flex w-[min(360px,38vw)] shrink-0 flex-col gap-3 overflow-hidden">
+                <HistoryCharts refreshKey={deployRefreshKey} />
                 <BotsPanel
                   missions={jarvisMissions}
                   commands={jarvisCommands}
                   onSend={sendBotMessage}
-                  compact
                   focusBotName={focusBotName}
                   onFocusBotConsumed={() => setFocusBotName(null)}
                 />
               </div>
-              <div className="h-[120px] shrink-0">
-                <HistoryCharts refreshKey={deployRefreshKey} />
-              </div>
-            </div>
-            <div className="hidden w-[320px] shrink-0 flex-col gap-3 overflow-hidden 2xl:flex">
-              <RepoInsightsPanel repo={selectedRepo} />
-              <div className="min-h-0 flex-1 overflow-hidden">
-                <DeploymentsPanel
-                  repos={repos}
-                  onOpen3DMap={() => setViewMode('map3d')}
-                  refreshKey={deployRefreshKey}
-                  forceRefresh={deployForceRefresh}
-                  onHealthChange={setDeployHealth}
-                />
-              </div>
-            </div>
-          </>
-        ) : viewMode === 'deployments' ? (
-          <>
-            <DeploymentsPanel
+            </>
+          ) : viewMode === 'timeline' ? (
+            <TimelineView refreshKey={deployRefreshKey} />
+          ) : (
+            <ProjectMap3D
               repos={repos}
-              onOpen3DMap={() => setViewMode('map3d')}
-              refreshKey={deployRefreshKey}
-              forceRefresh={deployForceRefresh}
-              onHealthChange={setDeployHealth}
+              selectedRepo={selectedRepo}
+              details={activeDetails}
+              onSelectRepo={(repo) => setSelectedRepo(repo)}
+              onInspectRepo={() => setViewMode('dashboard')}
+              reducedMotion={reducedMotion}
+              missions={jarvisMissions}
+              onSelectBot={(name) => {
+                setViewMode('dashboard');
+                layout.setActiveZone('jarvis');
+                setFocusBotName(name);
+              }}
+              idleTour={kioskActive || layout.tv}
             />
-            <div className="flex w-[360px] shrink-0 flex-col gap-3 overflow-hidden">
-              <HistoryCharts refreshKey={deployRefreshKey} />
-              <BotsPanel
-                missions={jarvisMissions}
-                commands={jarvisCommands}
-                onSend={sendBotMessage}
-                focusBotName={focusBotName}
-                onFocusBotConsumed={() => setFocusBotName(null)}
-              />
-            </div>
-          </>
-        ) : viewMode === 'timeline' ? (
-          <TimelineView />
-        ) : (
-          <ProjectMap3D
-            repos={repos}
-            selectedRepo={selectedRepo}
-            details={activeDetails}
-            onSelectRepo={(repo) => setSelectedRepo(repo)}
-            onInspectRepo={() => setViewMode('dashboard')}
-            reducedMotion={reducedMotion}
-          />
-        )}
+          )}
+        </div>
       </main>
 
       {kiosk.controls}
@@ -677,6 +796,16 @@ export function HudShell({
         }}
       />
       <ShortcutsHelp open={helpOpen} onClose={() => setHelpOpen(false)} />
+      <SettingsPanel
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        muted={muted}
+        onMutedChange={setMuted}
+        kioskActive={kioskActive}
+        onToggleKiosk={() => setKioskActive((v) => !v)}
+        layoutPreset={layout.prefs.preset}
+        onLayoutPreset={layout.setPreset}
+      />
     </div>
   );
 }
