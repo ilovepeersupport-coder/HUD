@@ -381,8 +381,17 @@ export function HudShell({
         )}
       </main>
 
-      {/* Bottom Persistent JARVIS Command Bar (still stubbed for later milestones) */}
-      <JarvisCommandBar />
+      {/* Bottom Persistent JARVIS Command Bar (Milestone 3) */}
+      <JarvisCommandBar
+        repos={repos}
+        onChangeView={setViewMode}
+        onSync={() => void fetchRepos(true)}
+        onLock={() => void handleLogout()}
+        onOpenRepo={(repo) => {
+          setSelectedRepo(repo);
+          setViewMode('dashboard');
+        }}
+      />
     </div>
   );
 }

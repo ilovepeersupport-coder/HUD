@@ -7,6 +7,8 @@ const PUBLIC_PATHS = new Set([
   '/api/auth/login',
   '/api/auth/logout',
   '/api/auth/session',
+  // External JARVIS webhook callback — authenticated via JARVIS_WEBHOOK_SECRET bearer token
+  '/api/jarvis/callback',
 ]);
 
 function isStaticAsset(pathname: string): boolean {
