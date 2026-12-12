@@ -157,10 +157,10 @@ export async function listJarvisCommands(limit = 25): Promise<JarvisCommandRecor
   if (redis) {
     const ids = await redis.lrange(INDEX_KEY, 0, capped - 1);
     if (!ids || ids.length === 0) return [];
-    const records = await Promise.all(
-      ids.map(async (id) => redis.get<JarvisCommandRecord>(commandKey(String(id)))),
-    );
-    return records.filter((item): item is JarvisCommandRecord => Boolean(item));
+    // Single MGET instead of N GETs — keeps 24/7 TV polling under free-tier budget
+    const keys = ids.map((id) => commandKey(String(id)));
+    const records = await redis.mget<JarvisCommandRecord[]>(...keys);
+    return (records ?? []).filter((item): item is JarvisCommandRecord => Boolean(item));
   }
 
   const memory = getMemoryStore();
