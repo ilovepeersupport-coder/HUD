@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Sparkles, X } from 'lucide-react';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
 import type { BriefingResponse } from '@/lib/hud/types';
 import { speakJarvis } from '@/hooks/useSpeechRecognition';
 
@@ -15,6 +16,9 @@ interface BriefingCardProps {
 export function BriefingCard({ open, onClose, muted, autoSpeak = true }: BriefingCardProps) {
   const [data, setData] = useState<BriefingResponse | null>(null);
   const [loading, setLoading] = useState(false);
+  const panelRef = useRef<HTMLElement | null>(null);
+  const close = useCallback(() => onClose(), [onClose]);
+  useFocusTrap(open, panelRef, close);
 
   useEffect(() => {
     if (!open) return;
@@ -42,7 +46,13 @@ export function BriefingCard({ open, onClose, muted, autoSpeak = true }: Briefin
 
   return (
     <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/50 p-6 backdrop-blur-sm">
-      <section className="hud-panel hud-corners relative max-h-[80vh] w-full max-w-2xl overflow-hidden rounded-sm">
+      <section
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Command briefing"
+        className="hud-panel hud-corners relative max-h-[80vh] w-full max-w-2xl overflow-hidden rounded-sm"
+      >
         <div className="flex items-center justify-between border-b border-cyan-500/25 px-4 py-3">
           <div className="flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-cyan-300" />
@@ -52,7 +62,8 @@ export function BriefingCard({ open, onClose, muted, autoSpeak = true }: Briefin
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={close}
+            aria-label="Close briefing"
             className="cursor-pointer rounded-sm border border-cyan-500/30 p-1 text-cyan-300 hover:text-cyan-100"
           >
             <X className="h-4 w-4" />

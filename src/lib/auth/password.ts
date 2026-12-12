@@ -17,42 +17,32 @@ function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
   return diff === 0;
 }
 
+/**
+ * Verify HUD passphrase with SHA-256 + constant-time compare.
+ * Never returns config details to the caller — logs those server-side.
+ */
 export async function verifyHudPassword(
   candidate: string,
-): Promise<{ ok: true } | { ok: false; error: string; status: number }> {
+): Promise<{ ok: true } | { ok: false; status: 400 | 401 | 503 }> {
   const expected = process.env.HUD_PASSWORD;
   if (!expected || expected.length === 0) {
-    return {
-      ok: false,
-      error: 'HUD_PASSWORD is not configured on the server.',
-      status: 503,
-    };
+    console.error('[hud-auth] HUD_PASSWORD is not configured on the server.');
+    return { ok: false, status: 503 };
   }
 
   if (!getAuthSecret()) {
-    return {
-      ok: false,
-      error: 'AUTH_SECRET is not configured (must be at least 16 characters).',
-      status: 503,
-    };
+    console.error('[hud-auth] AUTH_SECRET is missing or shorter than 16 characters.');
+    return { ok: false, status: 503 };
   }
 
   if (!candidate || candidate.length === 0) {
-    return {
-      ok: false,
-      error: 'Passphrase is required.',
-      status: 400,
-    };
+    return { ok: false, status: 400 };
   }
 
   // Hash both values before constant-time comparison so length differences never leak timing
   const [candidateHash, expectedHash] = await Promise.all([sha256(candidate), sha256(expected)]);
   if (!constantTimeEqual(candidateHash, expectedHash)) {
-    return {
-      ok: false,
-      error: 'ACCESS DENIED // INVALID AUTHORIZATION PASSPHRASE',
-      status: 401,
-    };
+    return { ok: false, status: 401 };
   }
 
   return { ok: true };

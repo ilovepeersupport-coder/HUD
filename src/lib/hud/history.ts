@@ -3,7 +3,6 @@ import {
   getHudRedis,
   getHudStorageMode,
   HISTORY_WRITE_MIN_MS,
-  pushCappedList,
   readCappedList,
   STORE_LIST_CAP,
   STORE_TTL_SECONDS,
@@ -87,10 +86,16 @@ export async function recordUptimeSample(
   if (redis) {
     const last = await redis.get<{ at: number; label: string; value: number }>(metaKey);
     if (!shouldWrite(last, { label: point.label ?? '', value: point.value }, nowMs)) return;
-    await pushCappedList(`${UPTIME_KEY_PREFIX}${encodeURIComponent(url)}`, point);
-    await redis.set(metaKey, { at: nowMs, label: point.label ?? '', value: point.value }, {
+    // 2 commands: list push+trim+expire pipelined, meta set
+    const key = `${UPTIME_KEY_PREFIX}${encodeURIComponent(url)}`;
+    const pipe = redis.pipeline();
+    pipe.lpush(key, JSON.stringify(point));
+    pipe.ltrim(key, 0, STORE_LIST_CAP - 1);
+    pipe.expire(key, STORE_TTL_SECONDS);
+    pipe.set(metaKey, { at: nowMs, label: point.label ?? '', value: point.value }, {
       ex: STORE_TTL_SECONDS,
     });
+    await pipe.exec();
     return;
   }
 
@@ -113,8 +118,12 @@ export async function recordVercelHealthSample(score: number, label: string) {
   if (redis) {
     const last = await redis.get<{ at: number; label: string; value: number }>(VERCEL_META_KEY);
     if (!shouldWrite(last, { label, value: score }, nowMs)) return;
-    await pushCappedList(VERCEL_KEY, point);
-    await redis.set(VERCEL_META_KEY, { at: nowMs, label, value: score }, { ex: STORE_TTL_SECONDS });
+    const pipe = redis.pipeline();
+    pipe.lpush(VERCEL_KEY, JSON.stringify(point));
+    pipe.ltrim(VERCEL_KEY, 0, STORE_LIST_CAP - 1);
+    pipe.expire(VERCEL_KEY, STORE_TTL_SECONDS);
+    pipe.set(VERCEL_META_KEY, { at: nowMs, label, value: score }, { ex: STORE_TTL_SECONDS });
+    await pipe.exec();
     return;
   }
 
@@ -184,9 +193,13 @@ export async function appendAlertHistory(entries: HudAlert[]): Promise<void> {
   if (entries.length === 0) return;
   const redis = getHudRedis();
   if (redis) {
-    for (const entry of entries) {
-      await pushCappedList(ALERTS_HISTORY_KEY, entry);
-    }
+    // One GET + one SET of capped JSON array (2 cmds) instead of N×LPUSH
+    const existing = (await redis.get<HudAlert[]>(ALERTS_HISTORY_KEY)) ?? [];
+    const merged = [...entries, ...(Array.isArray(existing) ? existing : [])].slice(
+      0,
+      STORE_LIST_CAP,
+    );
+    await redis.set(ALERTS_HISTORY_KEY, merged, { ex: STORE_TTL_SECONDS });
     return;
   }
   const store = memory();
@@ -197,59 +210,56 @@ export async function listAlertHistory(limit = 60): Promise<HudAlert[]> {
   const capped = Math.max(1, Math.min(limit, STORE_LIST_CAP));
   const redis = getHudRedis();
   if (redis) {
-    return (await readCappedList<HudAlert>(ALERTS_HISTORY_KEY, capped)).slice(0, capped);
+    const existing = (await redis.get<HudAlert[]>(ALERTS_HISTORY_KEY)) ?? [];
+    return (Array.isArray(existing) ? existing : []).slice(0, capped);
   }
   return memory().alertHistory.slice(0, capped);
 }
 
-const TIMELINE_META_KEY = 'hud:timeline:meta';
-
-/** Persist new timeline events only (append missing ids). Throttled full rewrite. */
+/**
+ * Persist merged timeline as a single JSON value (1 GET + 1 SET when changed).
+ * Avoids up to ~500 RPUSH commands per rewrite.
+ */
 export async function persistTimelineEvents(items: TimelineItem[]): Promise<void> {
   if (items.length === 0) return;
   const redis = getHudRedis();
   const nowMs = Date.now();
 
   if (redis) {
-    const existing = await readCappedList<TimelineItem>(TIMELINE_EVENTS_KEY, STORE_LIST_CAP);
-    const known = new Set(existing.map((item) => item.id));
-    const fresh = items.filter((item) => !known.has(item.id));
-    const meta = await redis.get<{ at: number; count: number }>(TIMELINE_META_KEY);
-    const needsRewrite =
-      !meta ||
-      nowMs - meta.at >= HISTORY_WRITE_MIN_MS * 2 ||
-      Math.abs((meta.count ?? 0) - existing.length) > 20;
-
-    if (fresh.length === 0 && !needsRewrite) return;
-
-    if (fresh.length > 0 && !needsRewrite) {
-      for (const item of fresh.slice(0, 40)) {
-        await pushCappedList(TIMELINE_EVENTS_KEY, item);
-      }
-      await redis.set(
-        TIMELINE_META_KEY,
-        { at: nowMs, count: Math.min(STORE_LIST_CAP, existing.length + fresh.length) },
-        { ex: STORE_TTL_SECONDS },
-      );
-      return;
-    }
-
+    const existing = (await redis.get<TimelineItem[]>(TIMELINE_EVENTS_KEY)) ?? [];
+    const prev = Array.isArray(existing) ? existing : [];
     const byId = new Map<string, TimelineItem>();
-    for (const item of [...items, ...existing]) {
-      const prev = byId.get(item.id);
-      if (!prev || Date.parse(item.at) >= Date.parse(prev.at)) byId.set(item.id, item);
+    for (const item of [...items, ...prev]) {
+      const cur = byId.get(item.id);
+      if (!cur || Date.parse(item.at) >= Date.parse(cur.at)) byId.set(item.id, item);
     }
     const merged = [...byId.values()]
       .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
       .slice(0, STORE_LIST_CAP);
-    const pipeline = redis.pipeline();
-    pipeline.del(TIMELINE_EVENTS_KEY);
-    for (const item of merged) {
-      pipeline.rpush(TIMELINE_EVENTS_KEY, JSON.stringify(item));
+
+    // Skip write when ids+order unchanged (cheap fingerprint)
+    const prevSig = prev
+      .slice(0, 40)
+      .map((i) => `${i.id}:${i.at}`)
+      .join('|');
+    const nextSig = merged
+      .slice(0, 40)
+      .map((i) => `${i.id}:${i.at}`)
+      .join('|');
+    if (prevSig === nextSig && prev.length === merged.length) return;
+
+    // Throttle identical-size rewrites to at most every few minutes unless new ids appear
+    const known = new Set(prev.map((i) => i.id));
+    const hasFresh = merged.some((i) => !known.has(i.id));
+    if (!hasFresh && prev.length > 0) {
+      const meta = await redis.get<{ at: number }>(`${TIMELINE_EVENTS_KEY}:meta`);
+      if (meta && nowMs - meta.at < HISTORY_WRITE_MIN_MS) return;
     }
-    pipeline.expire(TIMELINE_EVENTS_KEY, STORE_TTL_SECONDS);
-    pipeline.set(TIMELINE_META_KEY, { at: nowMs, count: merged.length }, { ex: STORE_TTL_SECONDS });
-    await pipeline.exec();
+
+    const pipe = redis.pipeline();
+    pipe.set(TIMELINE_EVENTS_KEY, merged, { ex: STORE_TTL_SECONDS });
+    pipe.set(`${TIMELINE_EVENTS_KEY}:meta`, { at: nowMs }, { ex: STORE_TTL_SECONDS });
+    await pipe.exec();
     return;
   }
 
@@ -268,7 +278,8 @@ export async function loadPersistedTimeline(limit = 200): Promise<TimelineItem[]
   const capped = Math.max(1, Math.min(limit, STORE_LIST_CAP));
   const redis = getHudRedis();
   if (redis) {
-    return (await readCappedList<TimelineItem>(TIMELINE_EVENTS_KEY, capped)).slice(0, capped);
+    const existing = (await redis.get<TimelineItem[]>(TIMELINE_EVENTS_KEY)) ?? [];
+    return (Array.isArray(existing) ? existing : []).slice(0, capped);
   }
   return memory().timeline.slice(0, capped);
 }

@@ -65,12 +65,14 @@ function trimIndex(order: string[]): string[] {
 async function saveCommand(record: JarvisCommandRecord): Promise<void> {
   const redis = getRedis();
   if (redis) {
-    await redis.set(commandKey(record.commandId), record, { ex: STORE_TTL_SECONDS });
-    // Keep newest-first index
-    await redis.lrem(INDEX_KEY, 0, record.commandId);
-    await redis.lpush(INDEX_KEY, record.commandId);
-    await redis.ltrim(INDEX_KEY, 0, MAX_COMMANDS - 1);
-    await redis.expire(INDEX_KEY, STORE_TTL_SECONDS);
+    // Pipeline keeps each save to one network round-trip (~5 cmds counted)
+    const pipe = redis.pipeline();
+    pipe.set(commandKey(record.commandId), record, { ex: STORE_TTL_SECONDS });
+    pipe.lrem(INDEX_KEY, 0, record.commandId);
+    pipe.lpush(INDEX_KEY, record.commandId);
+    pipe.ltrim(INDEX_KEY, 0, MAX_COMMANDS - 1);
+    pipe.expire(INDEX_KEY, STORE_TTL_SECONDS);
+    await pipe.exec();
     return;
   }
 

@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Bell, Check, Siren, X } from 'lucide-react';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { formatRelativeTime } from '@/lib/format';
 import type { AlertsResponse, HudAlert } from '@/lib/hud/types';
 import { speakJarvis } from '@/hooks/useSpeechRecognition';
@@ -10,6 +11,8 @@ import { startAlertKlaxon, stopAlertKlaxon } from '@/lib/sfx';
 interface AlertsSystemProps {
   muted: boolean;
   refreshKey: number;
+  /** When true, hit /api/alerts?force=1 (manual sync only). */
+  forceRefresh?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onActiveCountChange?: (count: number) => void;
@@ -18,6 +21,7 @@ interface AlertsSystemProps {
 export function AlertsSystem({
   muted,
   refreshKey,
+  forceRefresh = false,
   open,
   onOpenChange,
   onActiveCountChange,
@@ -25,12 +29,18 @@ export function AlertsSystem({
   const [data, setData] = useState<AlertsResponse | null>(null);
   const announcedRef = useRef<Set<string>>(new Set());
   const recoveredRef = useRef<Set<string>>(new Set());
+  const containerRef = useRef<HTMLElement | null>(null);
+  const closeDrawer = useCallback(() => onOpenChange(false), [onOpenChange]);
+  useFocusTrap(open, containerRef, closeDrawer);
 
   useEffect(() => {
     let cancelled = false;
     async function load() {
       try {
-        const res = await fetch('/api/alerts?force=1', { cache: 'no-store' });
+        const res = await fetch(
+          forceRefresh ? '/api/alerts?force=1' : '/api/alerts',
+          { cache: 'no-store' },
+        );
         if (!res.ok) return;
         const payload = (await res.json()) as AlertsResponse;
         if (cancelled) return;
@@ -60,7 +70,7 @@ export function AlertsSystem({
     return () => {
       cancelled = true;
     };
-  }, [refreshKey, muted, onActiveCountChange]);
+  }, [refreshKey, forceRefresh, muted, onActiveCountChange]);
 
   const active = useMemo(
     () => (data?.alerts ?? []).filter((a) => a.active && !a.acknowledged),
@@ -115,7 +125,13 @@ export function AlertsSystem({
             className="absolute inset-0 z-[48] cursor-default bg-black/35 backdrop-blur-[1px]"
             onClick={() => onOpenChange(false)}
           />
-          <aside className="hud-panel hud-corners absolute top-16 left-1/2 z-[50] flex max-h-[min(70vh,640px)] w-[min(420px,92vw)] -translate-x-1/2 flex-col overflow-hidden rounded-sm shadow-[0_0_28px_rgba(239,68,68,0.2)] sm:left-auto sm:right-3 sm:translate-x-0">
+          <aside
+            ref={containerRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Red alerts"
+            className="hud-panel hud-corners absolute top-16 left-1/2 z-[50] flex max-h-[min(70vh,640px)] w-[min(420px,92vw)] -translate-x-1/2 flex-col overflow-hidden rounded-sm shadow-[0_0_28px_rgba(239,68,68,0.2)] sm:left-auto sm:right-3 sm:translate-x-0"
+          >
             <div className="flex items-center justify-between border-b border-red-500/30 px-3.5 py-2.5">
               <div className="flex items-center gap-2">
                 <Siren className="h-4 w-4 text-red-400" />
@@ -128,7 +144,8 @@ export function AlertsSystem({
               </div>
               <button
                 type="button"
-                onClick={() => onOpenChange(false)}
+                onClick={closeDrawer}
+                aria-label="Close alerts"
                 className="cursor-pointer rounded-sm border border-cyan-500/30 p-1 text-cyan-300 hover:text-cyan-100"
               >
                 <X className="h-3.5 w-3.5" />
@@ -164,6 +181,7 @@ export function AlertsSystem({
                           onClick={() => void acknowledge(alert)}
                           className="shrink-0 cursor-pointer rounded-sm border border-cyan-400/40 bg-cyan-500/10 p-1 text-cyan-200 hover:bg-cyan-400/20"
                           title="Acknowledge"
+                          aria-label={`Acknowledge ${alert.title}`}
                         >
                           <Check className="h-3.5 w-3.5" />
                         </button>
@@ -194,6 +212,7 @@ export function AlertsChip({
         onClick={onClick}
         className="hidden items-center gap-1 rounded-sm border border-cyan-500/25 bg-cyan-950/40 px-2 py-1 text-[10px] tracking-wider text-cyan-400/80 uppercase xl:flex"
         title="Open alerts"
+        aria-label="Open alerts"
       >
         <Bell className="h-3 w-3" />
         <span>0</span>
@@ -206,6 +225,7 @@ export function AlertsChip({
       onClick={onClick}
       className="flex items-center gap-1 rounded-sm border border-red-500/50 bg-red-500/15 px-2 py-1 text-[10px] tracking-wider text-red-200 uppercase shadow-[0_0_12px_rgba(239,68,68,0.25)]"
       title="Open alerts drawer"
+      aria-label={`Open alerts, ${count} active`}
     >
       <AlertTriangle className="h-3 w-3" />
       <span>{count}</span>

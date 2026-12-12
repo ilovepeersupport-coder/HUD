@@ -339,6 +339,7 @@ export function TopHeader({
           onClick={onManualSync}
           disabled={syncing}
           title="Force refresh live GitHub + deploy telemetry (R)"
+          aria-label="Sync telemetry"
           className="flex cursor-pointer items-center gap-1.5 rounded-sm border border-cyan-400/40 bg-cyan-500/10 px-2.5 py-1.5 text-[10px] tracking-wider text-cyan-100 uppercase transition hover:border-cyan-300 hover:bg-cyan-400/20 disabled:opacity-50"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
@@ -359,6 +360,7 @@ export function TopHeader({
           type="button"
           onClick={onLogout}
           title="Lock HUD & sign out"
+          aria-label="Lock HUD and sign out"
           className="flex cursor-pointer items-center gap-1.5 rounded-sm border border-red-400/35 bg-red-950/25 px-2.5 py-1.5 text-[10px] tracking-wider text-red-200 uppercase transition hover:border-red-400/70 hover:bg-red-500/20"
         >
           <LogOut className="h-3.5 w-3.5" />

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   Activity,
   Ear,
@@ -26,7 +26,6 @@ import type {
   JarvisCommandRecord,
   JarvisCommandSource,
   JarvisCommandStatus,
-  JarvisCommandsResponse,
   JarvisCommandSubmitResponse,
 } from '@/lib/jarvis/types';
 import type { RepoSummary } from '@/lib/github/types';
@@ -49,14 +48,18 @@ export interface JarvisLocalHandlers {
   onOpenHelp: () => void;
   onOpenPalette: () => void;
   onMutedChange?: (muted: boolean) => void;
-  onStorageChange?: (mode: 'upstash' | 'ephemeral') => void;
-  onMissionsChange?: (missions: JarvisCommandRecord[]) => void;
 }
 
 interface JarvisCommandBarProps extends JarvisLocalHandlers {
   repos: RepoSummary[];
   muted: boolean;
   onMutedChange: (muted: boolean) => void;
+  /** Shared poller state from useJarvisCommands (single SWR-like key). */
+  commands: JarvisCommandRecord[];
+  storageMode: 'upstash' | 'ephemeral';
+  webhookConfigured: boolean;
+  refreshCommands: () => Promise<void>;
+  upsertCommand: (record: JarvisCommandRecord) => void;
 }
 
 function statusMeta(status: JarvisCommandStatus) {
@@ -75,10 +78,6 @@ function statusMeta(status: JarvisCommandStatus) {
     default:
       return { label: 'ERROR', className: 'border-red-500/50 bg-red-500/15 text-red-200' };
   }
-}
-
-function isPendingStatus(status: JarvisCommandStatus): boolean {
-  return status === 'sent' || status === 'received';
 }
 
 function matchRepo(repos: RepoSummary[], query: string | undefined): RepoSummary | null {
@@ -138,6 +137,11 @@ export function JarvisCommandBar({
   repos,
   muted,
   onMutedChange,
+  commands,
+  storageMode,
+  webhookConfigured,
+  refreshCommands,
+  upsertCommand,
   onChangeView,
   onSync,
   onLock,
@@ -148,20 +152,14 @@ export function JarvisCommandBar({
   onOpenAlerts,
   onOpenHelp,
   onOpenPalette,
-  onStorageChange,
-  onMissionsChange,
 }: JarvisCommandBarProps) {
   const [input, setInput] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
   const [suggestion, setSuggestion] = useState<LocalJarvisAction | null>(null);
   const [logOpen, setLogOpen] = useState(false);
   const [wakeMode, setWakeMode] = useState(false);
-  const [commands, setCommands] = useState<JarvisCommandRecord[]>([]);
-  const [storageMode, setStorageMode] = useState<'upstash' | 'ephemeral'>('ephemeral');
-  const [webhookConfigured, setWebhookConfigured] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const inputFocusedRef = useRef(false);
-  const spokenIdsRef = useRef<Set<string>>(new Set());
   const holdActiveRef = useRef(false);
   const wakeModeRef = useRef(false);
   const inputRef = useRef(input);
@@ -169,9 +167,8 @@ export function JarvisCommandBar({
   inputRef.current = input;
   wakeModeRef.current = wakeMode;
 
-  const hasPending = useMemo(
-    () => commands.some((cmd) => isPendingStatus(cmd.status)),
-    [commands],
+  const hasPending = commands.some(
+    (cmd) => cmd.status === 'sent' || cmd.status === 'received',
   );
 
   useEffect(() => {
@@ -213,62 +210,6 @@ export function JarvisCommandBar({
     } catch {
       // ignore
     }
-  }, []);
-
-  const refreshCommands = useCallback(async () => {
-    try {
-      const res = await fetch('/api/jarvis/commands', { cache: 'no-store' });
-      if (!res.ok) return;
-      const payload = (await res.json()) as JarvisCommandsResponse;
-      setCommands(payload.commands);
-      setStorageMode(payload.storage);
-      onStorageChange?.(payload.storage);
-      onMissionsChange?.(payload.missions ?? []);
-      setWebhookConfigured(payload.webhookConfigured);
-
-      for (const cmd of payload.commands) {
-        const speakable =
-          (cmd.status === 'answered' || cmd.status === 'handed_off' || cmd.status === 'local') &&
-          Boolean(cmd.message);
-        if (!speakable) continue;
-        const key = `${cmd.commandId}:${cmd.status}:${cmd.updatedAt}`;
-        if (spokenIdsRef.current.has(key)) continue;
-        spokenIdsRef.current.add(key);
-        if (!cmd.message) continue;
-        const botName = cmd.bot || cmd.targetBot;
-        const spoken =
-          botName && cmd.status !== 'local'
-            ? `${botName} says: ${cmd.message}`
-            : cmd.message;
-        speakJarvis(spoken, muted);
-        if (cmd.status === 'answered' || cmd.status === 'handed_off') {
-          playSfx('success');
-        } else if (cmd.status === 'error') {
-          playSfx('error');
-        }
-      }
-    } catch {
-      // keep last known log
-    }
-  }, [muted, onMissionsChange, onStorageChange]);
-
-  useEffect(() => {
-    void refreshCommands();
-  }, [refreshCommands]);
-
-  useEffect(() => {
-    const intervalMs = hasPending ? 3_000 : 30_000;
-    const timer = window.setInterval(() => {
-      void refreshCommands();
-    }, intervalMs);
-    return () => window.clearInterval(timer);
-  }, [hasPending, refreshCommands]);
-
-  const upsertCommand = useCallback((record: JarvisCommandRecord) => {
-    setCommands((prev) => {
-      const without = prev.filter((item) => item.commandId !== record.commandId);
-      return [record, ...without].slice(0, 40);
-    });
   }, []);
 
   const applyAction = useCallback(
@@ -405,9 +346,6 @@ export function JarvisCommandBar({
           const payload = (await res.json()) as JarvisCommandSubmitResponse;
           if (payload.command) {
             upsertCommand(payload.command);
-            setStorageMode(payload.storage);
-            onStorageChange?.(payload.storage);
-            setWebhookConfigured(payload.webhookConfigured);
           }
           speakJarvis(local.message, muted);
           playSfx(local.status === 'error' ? 'error' : 'confirm');
@@ -428,9 +366,6 @@ export function JarvisCommandBar({
 
         if (payload.command) {
           upsertCommand(payload.command);
-          setStorageMode(payload.storage);
-          onStorageChange?.(payload.storage);
-          setWebhookConfigured(payload.webhookConfigured);
         }
 
         setInput('');
@@ -457,7 +392,7 @@ export function JarvisCommandBar({
         void refreshCommands();
       }
     },
-    [muted, onStorageChange, persistLogOpen, refreshCommands, resolveLocal, submitting, upsertCommand],
+    [muted, persistLogOpen, refreshCommands, resolveLocal, submitting, upsertCommand],
   );
 
   const acceptSuggestion = useCallback(() => {

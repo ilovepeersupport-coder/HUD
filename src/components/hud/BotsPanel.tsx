@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   Briefcase,
   Cloud,
@@ -22,6 +22,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { botAccentHex, listBots, type HudBot } from '@/lib/bots';
 import { formatRelativeTime } from '@/lib/format';
 import type { JarvisCommandRecord } from '@/lib/jarvis/types';
@@ -129,6 +130,9 @@ export function BotsPanel({
   const [selected, setSelected] = useState<HudBot | null>(null);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  const composeRef = useRef<HTMLDivElement | null>(null);
+  const closeCompose = useCallback(() => setSelected(null), []);
+  useFocusTrap(Boolean(selected), composeRef, closeCompose);
 
   useEffect(() => {
     if (!focusBotName) return;
@@ -224,7 +228,12 @@ export function BotsPanel({
       </div>
 
       {selected && (
-        <div className="border-t border-cyan-500/20 bg-[#020914]/95 p-3">
+        <div
+          ref={composeRef}
+          role="dialog"
+          aria-label={`Compose message to ${selected.name}`}
+          className="border-t border-cyan-500/20 bg-[#020914]/95 p-3"
+        >
           <div className="mb-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="font-hud-mono rounded-sm border border-cyan-400/40 bg-cyan-500/15 px-2 py-0.5 text-[10px] text-cyan-100">
@@ -234,7 +243,8 @@ export function BotsPanel({
             </div>
             <button
               type="button"
-              onClick={() => setSelected(null)}
+              onClick={closeCompose}
+              aria-label="Close bot compose"
               className="cursor-pointer rounded-sm border border-cyan-500/30 p-1 text-cyan-400 hover:text-cyan-100"
             >
               <X className="h-3 w-3" />

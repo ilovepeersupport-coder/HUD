@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, Info, X } from 'lucide-react';
+import { useJarvisCommands } from '@/hooks/useJarvisCommands';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { speakJarvis } from '@/hooks/useSpeechRecognition';
 import { formatSyncClock } from '@/lib/format';
@@ -60,9 +61,6 @@ export function HudShell({
   const [showBoot, setShowBoot] = useState(true);
   const [viewMode, setViewMode] = useState<HudViewMode>('dashboard');
   const [muted, setMuted] = useState(false);
-  const [storageMode, setStorageMode] = useState<'upstash' | 'ephemeral'>('ephemeral');
-  const [missions, setMissions] = useState<JarvisCommandRecord[]>([]);
-  const [crewCommands, setCrewCommands] = useState<JarvisCommandRecord[]>([]);
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -71,7 +69,6 @@ export function HudShell({
   const [alertCount, setAlertCount] = useState(0);
   const [kioskActive, setKioskActive] = useState(false);
   const [largeType, setLargeType] = useState(false);
-  const [alertsRefreshKey, setAlertsRefreshKey] = useState(0);
   const [focusBotName, setFocusBotName] = useState<string | null>(null);
   const prevViewRef = useRef<HudViewMode>('dashboard');
 
@@ -111,6 +108,18 @@ export function HudShell({
   const selectedFullNameRef = useRef<string | null>(selectedRepo?.fullName ?? null);
   selectedFullNameRef.current = selectedRepo?.fullName ?? null;
 
+  const {
+    commands: jarvisCommands,
+    missions: jarvisMissions,
+    storageMode: jarvisStorageMode,
+    webhookConfigured: jarvisWebhookConfigured,
+    refresh: refreshJarvisCommands,
+    upsertCommand: upsertJarvisCommand,
+  } = useJarvisCommands({
+    muted,
+    kioskActive,
+  });
+
   const kiosk = useKioskMode({
     active: kioskActive,
     onActiveChange: setKioskActive,
@@ -143,10 +152,10 @@ export function HudShell({
     }
   }, [muted, operatorName]);
 
+  /** Shared refresh key for deployments + alerts; force only on manual sync. */
   const bumpDeployments = useCallback((force = false) => {
     setDeployForceRefresh(force);
     setDeployRefreshKey((key) => key + 1);
-    setAlertsRefreshKey((key) => key + 1);
   }, []);
 
   const fetchRepoDetails = useCallback(
@@ -283,34 +292,6 @@ export function HudShell({
     return () => window.clearInterval(timer);
   }, [fetchRepos, fetchRepoDetails]);
 
-  // Poll crew missions lightly for bot status dots
-  useEffect(() => {
-    let cancelled = false;
-    async function loadCrew() {
-      try {
-        const res = await fetch('/api/jarvis/commands', { cache: 'no-store' });
-        if (!res.ok) return;
-        const payload = (await res.json()) as {
-          commands: JarvisCommandRecord[];
-          missions: JarvisCommandRecord[];
-          storage: 'upstash' | 'ephemeral';
-        };
-        if (cancelled) return;
-        setMissions(payload.missions ?? []);
-        setCrewCommands(payload.commands ?? []);
-        setStorageMode(payload.storage);
-      } catch {
-        // ignore
-      }
-    }
-    void loadCrew();
-    const timer = window.setInterval(() => void loadCrew(), 15_000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
-  }, []);
-
   async function handleLogout() {
     try {
       await fetch('/api/auth/logout', { method: 'POST' });
@@ -394,12 +375,11 @@ export function HudShell({
     if (res.ok) {
       const payload = (await res.json()) as { command?: JarvisCommandRecord };
       if (payload.command) {
-        setCrewCommands((prev) => [payload.command!, ...prev].slice(0, 40));
-        setMissions((prev) => [payload.command!, ...prev.filter((m) => m.commandId !== payload.command!.commandId)].slice(0, 40));
+        upsertJarvisCommand(payload.command);
       }
       speakJarvis(`Sent to ${targetBot}.`, muted);
     }
-  }, [muted]);
+  }, [muted, upsertJarvisCommand]);
 
   // Global keyboard shortcuts
   useEffect(() => {
@@ -495,7 +475,7 @@ export function HudShell({
         syncing={syncing}
         secondsToNextSync={secondsToNextSync}
         deployHealth={deployHealth}
-        storageMode={storageMode}
+        storageMode={jarvisStorageMode}
         alertCount={alertCount}
         onOpenAlerts={() => {
           setAlertsOpen(true);
@@ -509,7 +489,8 @@ export function HudShell({
 
       <AlertsSystem
         muted={muted}
-        refreshKey={alertsRefreshKey}
+        refreshKey={deployRefreshKey}
+        forceRefresh={deployForceRefresh}
         open={alertsOpen}
         onOpenChange={(open) => {
           setAlertsOpen(open);
@@ -579,12 +560,12 @@ export function HudShell({
             </div>
             <div className="flex w-[340px] shrink-0 flex-col gap-3 overflow-hidden xl:w-[400px]">
               <div className="min-h-0 basis-[22%] shrink-0 grow-0">
-                <MissionsPanel missions={missions} />
+                <MissionsPanel missions={jarvisMissions} />
               </div>
               <div className="min-h-0 flex-1">
                 <BotsPanel
-                  missions={missions}
-                  commands={crewCommands}
+                  missions={jarvisMissions}
+                  commands={jarvisCommands}
                   onSend={sendBotMessage}
                   compact
                   focusBotName={focusBotName}
@@ -620,8 +601,8 @@ export function HudShell({
             <div className="flex w-[360px] shrink-0 flex-col gap-3 overflow-hidden">
               <HistoryCharts refreshKey={deployRefreshKey} />
               <BotsPanel
-                missions={missions}
-                commands={crewCommands}
+                missions={jarvisMissions}
+                commands={jarvisCommands}
                 onSend={sendBotMessage}
                 focusBotName={focusBotName}
                 onFocusBotConsumed={() => setFocusBotName(null)}
@@ -648,6 +629,11 @@ export function HudShell({
         repos={repos}
         muted={muted}
         onMutedChange={setMuted}
+        commands={jarvisCommands}
+        storageMode={jarvisStorageMode}
+        webhookConfigured={jarvisWebhookConfigured}
+        refreshCommands={refreshJarvisCommands}
+        upsertCommand={upsertJarvisCommand}
         onChangeView={setViewMode}
         onSync={() => void fetchRepos(true)}
         onLock={() => void handleLogout()}
@@ -661,8 +647,6 @@ export function HudShell({
         }}
         onOpenHelp={() => setHelpOpen(true)}
         onOpenPalette={() => setPaletteOpen(true)}
-        onStorageChange={setStorageMode}
-        onMissionsChange={setMissions}
       />
 
       <BriefingCard

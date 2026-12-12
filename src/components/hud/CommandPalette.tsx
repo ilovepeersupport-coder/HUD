@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Command, CornerDownLeft, Search } from 'lucide-react';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { listBots } from '@/lib/bots';
 import {
   listPaletteIntents,
@@ -53,6 +54,9 @@ export function CommandPalette({
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const close = useCallback(() => onClose(), [onClose]);
+  useFocusTrap(open, panelRef, close);
 
   const actions = useMemo<PaletteAction[]>(() => {
     const views: PaletteAction[] = [
@@ -154,8 +158,6 @@ export function CommandPalette({
     if (!open) return;
     setQuery('');
     setIndex(0);
-    const t = window.setTimeout(() => inputRef.current?.focus(), 20);
-    return () => window.clearTimeout(t);
   }, [open]);
 
   useEffect(() => {
@@ -165,10 +167,7 @@ export function CommandPalette({
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onClose();
-      } else if (event.key === 'ArrowDown') {
+      if (event.key === 'ArrowDown') {
         event.preventDefault();
         setIndex((i) => Math.min(i + 1, Math.max(filtered.length - 1, 0)));
       } else if (event.key === 'ArrowUp') {
@@ -191,7 +190,13 @@ export function CommandPalette({
 
   return (
     <div className="absolute inset-0 z-[60] flex items-start justify-center bg-black/55 p-6 pt-[12vh] backdrop-blur-sm">
-      <div className="hud-panel hud-corners w-full max-w-xl overflow-hidden rounded-sm shadow-[0_0_40px_rgba(0,229,255,0.2)]">
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Command palette"
+        className="hud-panel hud-corners w-full max-w-xl overflow-hidden rounded-sm shadow-[0_0_40px_rgba(0,229,255,0.2)]"
+      >
         <div className="flex items-center gap-2 border-b border-cyan-500/25 px-3 py-2.5">
           <Search className="h-4 w-4 text-cyan-400" />
           <input
@@ -200,7 +205,7 @@ export function CommandPalette({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search views, actions, repos, intents…"
             className="font-hud-mono flex-1 bg-transparent text-sm text-cyan-50 outline-none placeholder:text-cyan-700"
-            aria-label="Command palette"
+            aria-label="Command palette search"
           />
           <kbd className="font-hud-mono hidden items-center gap-1 rounded-sm border border-cyan-500/30 px-1.5 py-0.5 text-[10px] text-cyan-400 sm:inline-flex">
             <Command className="h-3 w-3" />K
@@ -222,19 +227,19 @@ export function CommandPalette({
                 className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-sm px-3 py-2 text-left text-xs transition ${
                   i === index
                     ? 'bg-cyan-500/20 text-cyan-50'
-                    : 'text-cyan-100/85 hover:bg-cyan-500/10'
+                    : 'text-cyan-200/90 hover:bg-cyan-500/10'
                 }`}
               >
-                <div className="min-w-0">
-                  <div className="truncate font-semibold">{action.label}</div>
-                  <div className="text-[9px] tracking-wider text-cyan-500/80 uppercase">
+                <span className="min-w-0 truncate">
+                  <span className="mr-2 text-[9px] tracking-wider text-cyan-500 uppercase">
                     {action.group}
-                  </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-2 text-[9px] text-cyan-400/80">
-                  {action.hint && <span>{action.hint}</span>}
+                  </span>
+                  {action.label}
+                </span>
+                <span className="flex shrink-0 items-center gap-1 text-[10px] text-cyan-500">
+                  {action.hint}
                   {i === index && <CornerDownLeft className="h-3 w-3" />}
-                </div>
+                </span>
               </button>
             ))
           )}
