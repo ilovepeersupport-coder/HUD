@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   Activity,
+  Ear,
   History,
   Mic,
   MicOff,
@@ -15,7 +16,12 @@ import {
 } from 'lucide-react';
 import { speakJarvis, useSpeechRecognition } from '@/hooks/useSpeechRecognition';
 import { formatRelativeTime } from '@/lib/format';
-import { parseLocalJarvisCommand } from '@/lib/jarvis/local-commands';
+import {
+  matchLocalJarvisCommand,
+  stripWakeAndFiller,
+  type LocalJarvisAction,
+  type LocalJarvisActionType,
+} from '@/lib/jarvis/local-commands';
 import type {
   JarvisCommandRecord,
   JarvisCommandSource,
@@ -24,52 +30,49 @@ import type {
   JarvisCommandSubmitResponse,
 } from '@/lib/jarvis/types';
 import type { RepoSummary } from '@/lib/github/types';
-import type { HudViewMode } from './TopHeader';
+import type { HudViewMode } from '@/lib/jarvis/local-commands';
 
 const MUTE_STORAGE_KEY = 'hud_jarvis_muted_v1';
 const LOG_OPEN_STORAGE_KEY = 'hud_jarvis_log_open_v1';
+const WAKE_STORAGE_KEY = 'hud_jarvis_wake_v1';
 
-interface JarvisCommandBarProps {
-  repos: RepoSummary[];
+export interface JarvisLocalHandlers {
   onChangeView: (mode: HudViewMode) => void;
   onSync: () => void;
   onLock: () => void;
   onOpenRepo: (repo: RepoSummary) => void;
+  onOpenRepoGithub: (repo: RepoSummary) => void;
+  onBrief: () => void;
+  onToggleKiosk: () => void;
+  onOpenAlerts: () => void;
+  onOpenHelp: () => void;
+  onOpenPalette: () => void;
+  onMutedChange?: (muted: boolean) => void;
+  onStorageChange?: (mode: 'upstash' | 'ephemeral') => void;
+  onMissionsChange?: (missions: JarvisCommandRecord[]) => void;
+}
+
+interface JarvisCommandBarProps extends JarvisLocalHandlers {
+  repos: RepoSummary[];
+  muted: boolean;
+  onMutedChange: (muted: boolean) => void;
 }
 
 function statusMeta(status: JarvisCommandStatus) {
   switch (status) {
     case 'sent':
-      return {
-        label: 'SENT',
-        className: 'border-cyan-400/45 bg-cyan-500/15 text-cyan-200',
-      };
+      return { label: 'SENT', className: 'border-cyan-400/45 bg-cyan-500/15 text-cyan-200' };
     case 'received':
-      return {
-        label: 'RECEIVED',
-        className: 'border-sky-400/45 bg-sky-500/15 text-sky-200',
-      };
+      return { label: 'RECEIVED', className: 'border-sky-400/45 bg-sky-500/15 text-sky-200' };
     case 'answered':
-      return {
-        label: 'ANSWERED',
-        className: 'border-emerald-400/45 bg-emerald-500/15 text-emerald-300',
-      };
+      return { label: 'ANSWERED', className: 'border-emerald-400/45 bg-emerald-500/15 text-emerald-300' };
     case 'handed_off':
-      return {
-        label: 'HANDED OFF',
-        className: 'border-amber-400/45 bg-amber-500/15 text-amber-200',
-      };
+      return { label: 'HANDED OFF', className: 'border-amber-400/45 bg-amber-500/15 text-amber-200' };
     case 'local':
-      return {
-        label: 'LOCAL',
-        className: 'border-cyan-400/45 bg-cyan-500/15 text-cyan-200',
-      };
+      return { label: 'LOCAL', className: 'border-cyan-400/45 bg-cyan-500/15 text-cyan-200' };
     case 'error':
     default:
-      return {
-        label: 'ERROR',
-        className: 'border-red-500/50 bg-red-500/15 text-red-200',
-      };
+      return { label: 'ERROR', className: 'border-red-500/50 bg-red-500/15 text-red-200' };
   }
 }
 
@@ -77,8 +80,8 @@ function isPendingStatus(status: JarvisCommandStatus): boolean {
   return status === 'sent' || status === 'received';
 }
 
-function matchRepo(repos: RepoSummary[], query: string): RepoSummary | null {
-  const q = query.trim().toLowerCase();
+function matchRepo(repos: RepoSummary[], query: string | undefined): RepoSummary | null {
+  const q = (query ?? '').trim().toLowerCase();
   if (!q) return null;
   return (
     repos.find((r) => r.name.toLowerCase() === q) ||
@@ -90,12 +93,14 @@ function matchRepo(repos: RepoSummary[], query: string): RepoSummary | null {
   );
 }
 
-function ListeningOrb({ active }: { active: boolean }) {
+function ListeningOrb({ active, wake }: { active: boolean; wake?: boolean }) {
   return (
     <div
       className={`relative flex h-8 w-8 items-center justify-center rounded-full border transition ${
         active
-          ? 'border-cyan-300 bg-cyan-400/20 shadow-[0_0_22px_rgba(0,229,255,0.55)]'
+          ? wake
+            ? 'border-amber-300 bg-amber-400/20 shadow-[0_0_22px_rgba(245,158,11,0.5)]'
+            : 'border-cyan-300 bg-cyan-400/20 shadow-[0_0_22px_rgba(0,229,255,0.55)]'
           : 'border-cyan-400/50 bg-cyan-500/10 shadow-[0_0_14px_rgba(0,229,255,0.22)]'
       }`}
       aria-hidden="true"
@@ -117,9 +122,7 @@ function Waveform({ active }: { active: boolean }) {
       {[0, 1, 2, 3, 4, 5, 6].map((bar) => (
         <span
           key={bar}
-          className={`w-[2px] rounded-full ${
-            active ? 'animate-hud-wave bg-cyan-300' : 'bg-cyan-400/45'
-          }`}
+          className={`w-[2px] rounded-full ${active ? 'animate-hud-wave bg-cyan-300' : 'bg-cyan-400/45'}`}
           style={{
             height: active ? `${8 + ((bar * 5) % 12)}px` : '6px',
             animationDelay: active ? `${bar * 110}ms` : undefined,
@@ -132,15 +135,26 @@ function Waveform({ active }: { active: boolean }) {
 
 export function JarvisCommandBar({
   repos,
+  muted,
+  onMutedChange,
   onChangeView,
   onSync,
   onLock,
   onOpenRepo,
+  onOpenRepoGithub,
+  onBrief,
+  onToggleKiosk,
+  onOpenAlerts,
+  onOpenHelp,
+  onOpenPalette,
+  onStorageChange,
+  onMissionsChange,
 }: JarvisCommandBarProps) {
   const [input, setInput] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
-  const [muted, setMuted] = useState(false);
+  const [suggestion, setSuggestion] = useState<LocalJarvisAction | null>(null);
   const [logOpen, setLogOpen] = useState(false);
+  const [wakeMode, setWakeMode] = useState(false);
   const [commands, setCommands] = useState<JarvisCommandRecord[]>([]);
   const [storageMode, setStorageMode] = useState<'upstash' | 'ephemeral'>('ephemeral');
   const [webhookConfigured, setWebhookConfigured] = useState(true);
@@ -148,9 +162,11 @@ export function JarvisCommandBar({
   const inputFocusedRef = useRef(false);
   const spokenIdsRef = useRef<Set<string>>(new Set());
   const holdActiveRef = useRef(false);
+  const wakeModeRef = useRef(false);
   const inputRef = useRef(input);
   const interimRef = useRef('');
   inputRef.current = input;
+  wakeModeRef.current = wakeMode;
 
   const hasPending = useMemo(
     () => commands.some((cmd) => isPendingStatus(cmd.status)),
@@ -159,26 +175,40 @@ export function JarvisCommandBar({
 
   useEffect(() => {
     try {
-      setMuted(localStorage.getItem(MUTE_STORAGE_KEY) === '1');
+      onMutedChange(localStorage.getItem(MUTE_STORAGE_KEY) === '1');
       setLogOpen(localStorage.getItem(LOG_OPEN_STORAGE_KEY) === '1');
+      setWakeMode(localStorage.getItem(WAKE_STORAGE_KEY) === '1');
     } catch {
       // ignore
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- hydrate once
   }, []);
 
-  const persistMuted = useCallback((next: boolean) => {
-    setMuted(next);
-    try {
-      localStorage.setItem(MUTE_STORAGE_KEY, next ? '1' : '0');
-    } catch {
-      // ignore
-    }
-  }, []);
+  const persistMuted = useCallback(
+    (next: boolean) => {
+      onMutedChange(next);
+      try {
+        localStorage.setItem(MUTE_STORAGE_KEY, next ? '1' : '0');
+      } catch {
+        // ignore
+      }
+    },
+    [onMutedChange],
+  );
 
   const persistLogOpen = useCallback((next: boolean) => {
     setLogOpen(next);
     try {
       localStorage.setItem(LOG_OPEN_STORAGE_KEY, next ? '1' : '0');
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const persistWake = useCallback((next: boolean) => {
+    setWakeMode(next);
+    try {
+      localStorage.setItem(WAKE_STORAGE_KEY, next ? '1' : '0');
     } catch {
       // ignore
     }
@@ -191,6 +221,8 @@ export function JarvisCommandBar({
       const payload = (await res.json()) as JarvisCommandsResponse;
       setCommands(payload.commands);
       setStorageMode(payload.storage);
+      onStorageChange?.(payload.storage);
+      onMissionsChange?.(payload.missions ?? []);
       setWebhookConfigured(payload.webhookConfigured);
 
       for (const cmd of payload.commands) {
@@ -201,12 +233,18 @@ export function JarvisCommandBar({
         const key = `${cmd.commandId}:${cmd.status}:${cmd.updatedAt}`;
         if (spokenIdsRef.current.has(key)) continue;
         spokenIdsRef.current.add(key);
-        if (cmd.message) speakJarvis(cmd.message, muted);
+        if (!cmd.message) continue;
+        const botName = cmd.bot || cmd.targetBot;
+        const spoken =
+          botName && cmd.status !== 'local'
+            ? `${botName} says: ${cmd.message}`
+            : cmd.message;
+        speakJarvis(spoken, muted);
       }
     } catch {
-      // keep last known log on transient failure
+      // keep last known log
     }
-  }, [muted]);
+  }, [muted, onMissionsChange, onStorageChange]);
 
   useEffect(() => {
     void refreshCommands();
@@ -227,43 +265,112 @@ export function JarvisCommandBar({
     });
   }, []);
 
-  const resolveLocal = useCallback(
-    (
-      raw: string,
-    ): {
-      actionTaken: boolean;
-      status: 'local' | 'error';
-      message: string;
-    } | null => {
-      const action = parseLocalJarvisCommand(raw);
-      if (!action) return null;
-
+  const applyAction = useCallback(
+    (action: LocalJarvisAction): { status: 'local' | 'error'; message: string } => {
       let message = action.spoken;
-      if (action.type === 'show_dashboard') {
-        onChangeView('dashboard');
-      } else if (action.type === 'show_map3d') {
-        onChangeView('map3d');
-      } else if (action.type === 'sync') {
-        onSync();
-      } else if (action.type === 'lock') {
-        onLock();
-      } else if (action.type === 'open_repo') {
-        const matched = matchRepo(repos, action.query);
-        if (!matched) {
-          return {
-            actionTaken: true,
-            status: 'error',
-            message: `I couldn't find a repository matching ${action.query}.`,
-          };
+
+      switch (action.type) {
+        case 'show_dashboard':
+          onChangeView('dashboard');
+          break;
+        case 'show_map3d':
+          onChangeView('map3d');
+          break;
+        case 'show_deployments':
+          onChangeView('deployments');
+          break;
+        case 'show_timeline':
+          onChangeView('timeline');
+          break;
+        case 'show_alerts':
+          onOpenAlerts();
+          break;
+        case 'brief_me':
+          onBrief();
+          break;
+        case 'kiosk_mode':
+          onToggleKiosk();
+          break;
+        case 'sync':
+          onSync();
+          break;
+        case 'lock':
+          onLock();
+          break;
+        case 'mute':
+          persistMuted(true);
+          break;
+        case 'unmute':
+          persistMuted(false);
+          break;
+        case 'help':
+          onOpenHelp();
+          break;
+        case 'command_palette':
+          onOpenPalette();
+          break;
+        case 'open_repo':
+        case 'open_repo_github': {
+          const matched = matchRepo(repos, action.query);
+          if (!matched) {
+            return {
+              status: 'error',
+              message: `I couldn't find a repository matching ${action.query}.`,
+            };
+          }
+          if (action.type === 'open_repo_github') {
+            onOpenRepoGithub(matched);
+            message = `Opening ${matched.name} on GitHub.`;
+          } else {
+            onOpenRepo(matched);
+            message = `Opening ${matched.name}.`;
+          }
+          break;
         }
-        onOpenRepo(matched);
-        onChangeView('dashboard');
-        message = `Opening ${matched.name}.`;
+        default:
+          break;
       }
 
-      return { actionTaken: true, status: 'local', message };
+      return { status: 'local', message };
     },
-    [onChangeView, onLock, onOpenRepo, onSync, repos],
+    [
+      onBrief,
+      onChangeView,
+      onLock,
+      onOpenAlerts,
+      onOpenHelp,
+      onOpenPalette,
+      onOpenRepo,
+      onOpenRepoGithub,
+      onSync,
+      onToggleKiosk,
+      persistMuted,
+      repos,
+    ],
+  );
+
+  const resolveLocal = useCallback(
+    (raw: string): { actionTaken: boolean; status: 'local' | 'error'; message: string } | null => {
+      const match = matchLocalJarvisCommand(raw);
+      if (!match) {
+        setSuggestion(null);
+        return null;
+      }
+
+      if (match.confidence < 0.78) {
+        setSuggestion(match.suggestion ?? match.action);
+        return {
+          actionTaken: true,
+          status: 'local',
+          message: `Did you mean ${match.action.label}?`,
+        };
+      }
+
+      setSuggestion(null);
+      const result = applyAction(match.action);
+      return { actionTaken: true, ...result };
+    },
+    [applyAction],
   );
 
   const submitCommand = useCallback(
@@ -293,6 +400,7 @@ export function JarvisCommandBar({
           if (payload.command) {
             upsertCommand(payload.command);
             setStorageMode(payload.storage);
+            onStorageChange?.(payload.storage);
             setWebhookConfigured(payload.webhookConfigured);
           }
           speakJarvis(local.message, muted);
@@ -314,17 +422,17 @@ export function JarvisCommandBar({
         if (payload.command) {
           upsertCommand(payload.command);
           setStorageMode(payload.storage);
+          onStorageChange?.(payload.storage);
           setWebhookConfigured(payload.webhookConfigured);
         }
 
         setInput('');
         inputRef.current = '';
+        setSuggestion(null);
 
         if (!res.ok || !payload.ok) {
           const err =
-            payload.error ||
-            payload.command?.message ||
-            'JARVIS command uplink failed.';
+            payload.error || payload.command?.message || 'JARVIS command uplink failed.';
           setNotice(err);
           if (err.toUpperCase().includes('WEBHOOK NOT CONFIGURED')) {
             speakJarvis('Webhook not configured.', muted);
@@ -340,8 +448,29 @@ export function JarvisCommandBar({
         void refreshCommands();
       }
     },
-    [muted, persistLogOpen, refreshCommands, resolveLocal, submitting, upsertCommand],
+    [muted, onStorageChange, persistLogOpen, refreshCommands, resolveLocal, submitting, upsertCommand],
   );
+
+  const acceptSuggestion = useCallback(() => {
+    if (!suggestion) return;
+    const result = applyAction(suggestion);
+    setSuggestion(null);
+    speakJarvis(result.message, muted);
+    void fetch('/api/jarvis/command', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        command: suggestion.label,
+        source: 'local',
+        local: true,
+        status: result.status,
+        message: result.message,
+      }),
+    }).then(async (res) => {
+      const payload = (await res.json()) as JarvisCommandSubmitResponse;
+      if (payload.command) upsertCommand(payload.command);
+    });
+  }, [applyAction, muted, suggestion, upsertCommand]);
 
   const {
     supported: voiceSupported,
@@ -352,8 +481,20 @@ export function JarvisCommandBar({
     stop: stopListening,
     clearInterim,
   } = useSpeechRecognition({
+    continuousListen: wakeMode,
     onFinal: (transcript) => {
-      // Accumulate finals into the input while holding push-to-talk
+      if (wakeModeRef.current) {
+        const lower = transcript.toLowerCase();
+        const hasWake =
+          lower.includes('hey jarvis') ||
+          lower.includes('ok jarvis') ||
+          lower.includes('okay jarvis') ||
+          /(^|\s)jarvis\b/.test(lower);
+        if (!hasWake) return;
+        const cleaned = stripWakeAndFiller(transcript);
+        if (cleaned) void submitCommand(cleaned, 'voice');
+        return;
+      }
       setInput((prev) => {
         const next = `${prev} ${transcript}`.replace(/\s+/g, ' ').trim();
         inputRef.current = next;
@@ -364,7 +505,26 @@ export function JarvisCommandBar({
 
   interimRef.current = interimTranscript;
 
+  // Manage continuous wake-word listening
+  useEffect(() => {
+    if (!wakeMode) {
+      if (!holdActiveRef.current) stopListening();
+      return;
+    }
+    if (!voiceSupported) {
+      setNotice('VOICE UNAVAILABLE // Web Speech API not supported for wake mode.');
+      persistWake(false);
+      return;
+    }
+    startListening();
+    return () => {
+      if (wakeModeRef.current) return;
+      stopListening();
+    };
+  }, [persistWake, startListening, stopListening, voiceSupported, wakeMode]);
+
   const beginPushToTalk = useCallback(() => {
+    if (wakeMode) return;
     if (!voiceSupported || submitting) {
       if (!voiceSupported) {
         setNotice('VOICE UNAVAILABLE // Web Speech API not supported in this browser.');
@@ -375,7 +535,7 @@ export function JarvisCommandBar({
     clearInterim();
     interimRef.current = '';
     startListening();
-  }, [clearInterim, startListening, submitting, voiceSupported]);
+  }, [clearInterim, startListening, submitting, voiceSupported, wakeMode]);
 
   const endPushToTalk = useCallback(() => {
     if (!holdActiveRef.current) return;
@@ -388,15 +548,13 @@ export function JarvisCommandBar({
       .trim();
     clearInterim();
     interimRef.current = '';
-    if (finalText) {
-      void submitCommand(finalText, 'voice');
-    }
+    if (finalText) void submitCommand(finalText, 'voice');
   }, [clearInterim, stopListening, submitCommand]);
 
-  // Global pointer/keyboard release ends push-to-talk (avoids mouseleave when the VOICE button reflows)
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.code !== 'Space' && event.key !== ' ') return;
+      if (wakeModeRef.current) return;
       if (inputFocusedRef.current) return;
       const target = event.target as HTMLElement | null;
       if (
@@ -445,9 +603,25 @@ export function JarvisCommandBar({
     ? `${input}${input ? ' ' : ''}${interimTranscript}`.trim()
     : input;
 
+  // Expose applyAction for palette / external intent runners via custom event
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<{ type: LocalJarvisActionType; query?: string }>).detail;
+      if (!detail?.type) return;
+      const result = applyAction({
+        type: detail.type,
+        spoken: '',
+        label: detail.type,
+        query: detail.query,
+      });
+      if (result.message) speakJarvis(result.message, muted);
+    };
+    window.addEventListener('hud-jarvis-intent', handler as EventListener);
+    return () => window.removeEventListener('hud-jarvis-intent', handler as EventListener);
+  }, [applyAction, muted]);
+
   return (
     <footer className="hud-panel relative z-30 shrink-0 border-x-0 border-b-0 px-4 py-2.5">
-      {/* Activity Log Overlay */}
       {logOpen && (
         <div className="absolute bottom-[calc(100%+8px)] left-4 right-4 z-40 mx-auto max-w-3xl overflow-hidden rounded-sm border border-cyan-400/35 bg-[#020914]/96 shadow-[0_0_28px_rgba(0,229,255,0.18)] backdrop-blur-md">
           <div className="flex items-center justify-between border-b border-cyan-500/25 px-3.5 py-2.5">
@@ -458,11 +632,11 @@ export function JarvisCommandBar({
               </h3>
               {storageMode === 'ephemeral' ? (
                 <span className="font-hud-mono rounded-sm border border-amber-400/40 bg-amber-500/10 px-1.5 py-0.5 text-[9px] text-amber-300">
-                  EPHEMERAL LOG
+                  STORE: MEMORY
                 </span>
               ) : (
-                <span className="font-hud-mono rounded-sm border border-cyan-400/40 bg-cyan-500/10 px-1.5 py-0.5 text-[9px] text-cyan-300">
-                  UPSTASH
+                <span className="font-hud-mono rounded-sm border border-emerald-400/40 bg-emerald-500/10 px-1.5 py-0.5 text-[9px] text-emerald-300">
+                  STORE: REDIS
                 </span>
               )}
               {!webhookConfigured && (
@@ -484,7 +658,7 @@ export function JarvisCommandBar({
           <div className="hud-scroll max-h-[22rem] space-y-2 overflow-y-auto p-3 font-hud-mono">
             {commands.length === 0 ? (
               <div className="rounded-sm border border-cyan-500/20 bg-[#020812]/80 p-4 text-center text-xs text-slate-400">
-                No commands yet. Try &ldquo;show 3D map&rdquo;, &ldquo;sync&rdquo;, or ask JARVIS anything else.
+                No commands yet. Try &ldquo;hey jarvis show me the map&rdquo; or &ldquo;brief me&rdquo;.
               </div>
             ) : (
               commands.map((cmd) => {
@@ -507,13 +681,9 @@ export function JarvisCommandBar({
                         {meta.label}
                       </span>
                     </div>
-
                     {cmd.message && (
-                      <p className="mt-2 text-[11px] leading-relaxed text-cyan-100/90">
-                        {cmd.message}
-                      </p>
+                      <p className="mt-2 text-[11px] leading-relaxed text-cyan-100/90">{cmd.message}</p>
                     )}
-
                     <div className="mt-2.5 flex flex-wrap gap-1.5">
                       {cmd.timeline.map((event, idx) => {
                         const step = statusMeta(event.status);
@@ -536,6 +706,30 @@ export function JarvisCommandBar({
         </div>
       )}
 
+      {suggestion && (
+        <div className="mb-2 flex items-center justify-between gap-3 rounded-sm border border-cyan-400/40 bg-cyan-950/40 px-3 py-1.5 font-hud-mono text-[11px] text-cyan-100">
+          <span>
+            Did you mean <strong className="text-cyan-50">{suggestion.label}</strong>?
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={acceptSuggestion}
+              className="cursor-pointer rounded-sm border border-cyan-300/50 bg-cyan-500/20 px-2 py-0.5 text-[10px] uppercase hover:bg-cyan-400/30"
+            >
+              Yes
+            </button>
+            <button
+              type="button"
+              onClick={() => setSuggestion(null)}
+              className="cursor-pointer text-[10px] text-cyan-400/80 uppercase hover:text-cyan-100"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
       {(notice || voiceError) && (
         <div className="mb-2 flex items-center justify-between rounded-sm border border-amber-400/35 bg-amber-950/30 px-3 py-1.5 font-hud-mono text-[10px] text-amber-200">
           <span>{notice || voiceError}</span>
@@ -550,9 +744,8 @@ export function JarvisCommandBar({
       )}
 
       <div className="flex items-center gap-3">
-        {/* JARVIS Core Badge + Listening Orb / Waveform */}
         <div className="flex shrink-0 items-center gap-2.5">
-          <ListeningOrb active={listening} />
+          <ListeningOrb active={listening} wake={wakeMode} />
           <div className="hidden leading-tight sm:block">
             <div className="flex items-center gap-1.5">
               <span className="font-hud-display text-xs font-bold tracking-[0.2em] text-cyan-100">
@@ -561,23 +754,26 @@ export function JarvisCommandBar({
               <span
                 className={`font-hud-mono rounded-sm border px-1.5 py-0.5 text-[9px] uppercase ${
                   listening
-                    ? 'border-cyan-300/70 bg-cyan-400/20 text-cyan-100 shadow-[0_0_12px_rgba(0,229,255,0.35)]'
+                    ? wakeMode
+                      ? 'border-amber-300/70 bg-amber-400/20 text-amber-100'
+                      : 'border-cyan-300/70 bg-cyan-400/20 text-cyan-100 shadow-[0_0_12px_rgba(0,229,255,0.35)]'
                     : 'border-cyan-400/40 bg-cyan-500/10 text-cyan-300'
                 }`}
               >
-                {listening ? 'LISTENING' : 'LIVE'}
+                {listening ? (wakeMode ? 'WAKE LIVE' : 'LISTENING') : 'LIVE'}
               </span>
             </div>
             <p className="font-hud-mono text-[9px] text-slate-400">
-              {listening
-                ? 'PUSH-TO-TALK ACTIVE // RELEASE TO SEND'
-                : 'VOICE + COMMAND INTERFACE'}
+              {wakeMode
+                ? 'ALWAYS LISTENING // SAY “HEY JARVIS”…'
+                : listening
+                  ? 'PUSH-TO-TALK ACTIVE // RELEASE TO SEND'
+                  : 'VOICE + FUZZY LOCAL INTENTS'}
             </p>
           </div>
           <Waveform active={listening} />
         </div>
 
-        {/* Command Input Form */}
         <form onSubmit={handleSubmit} className="flex flex-1 items-center gap-2">
           <button
             type="button"
@@ -589,13 +785,16 @@ export function JarvisCommandBar({
               e.preventDefault();
               beginPushToTalk();
             }}
+            disabled={wakeMode}
             title={
-              voiceSupported
-                ? 'Hold to talk (or hold Space when input is not focused)'
-                : 'Web Speech API unavailable in this browser'
+              wakeMode
+                ? 'Wake-word mode is on — push-to-talk disabled'
+                : voiceSupported
+                  ? 'Hold to talk (or hold Space when input is not focused)'
+                  : 'Web Speech API unavailable in this browser'
             }
-            className={`font-hud-mono flex h-9 cursor-pointer items-center gap-1.5 rounded-sm border px-3 text-[11px] tracking-wider uppercase transition ${
-              listening
+            className={`font-hud-mono flex h-9 cursor-pointer items-center gap-1.5 rounded-sm border px-3 text-[11px] tracking-wider uppercase transition disabled:cursor-not-allowed disabled:opacity-50 ${
+              listening && !wakeMode
                 ? 'border-cyan-300 bg-cyan-400/25 text-cyan-50 shadow-[0_0_18px_rgba(0,229,255,0.35)]'
                 : voiceSupported
                   ? 'border-cyan-500/35 bg-cyan-950/40 text-cyan-300 hover:border-cyan-300 hover:bg-cyan-500/15 hover:text-cyan-100'
@@ -603,18 +802,36 @@ export function JarvisCommandBar({
             }`}
           >
             {voiceSupported ? (
-              listening ? <Mic className="h-3.5 w-3.5 animate-hud-pulse" /> : <Mic className="h-3.5 w-3.5" />
+              listening && !wakeMode ? (
+                <Mic className="h-3.5 w-3.5 animate-hud-pulse" />
+              ) : (
+                <Mic className="h-3.5 w-3.5" />
+              )
             ) : (
               <MicOff className="h-3.5 w-3.5" />
             )}
-            <span className="hidden lg:inline">{listening ? 'LISTEN' : 'VOICE'}</span>
+            <span className="hidden lg:inline">{listening && !wakeMode ? 'LISTEN' : 'VOICE'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => persistWake(!wakeMode)}
+            title={wakeMode ? 'Disable Hey Jarvis wake-word mode' : 'Enable always-listening Hey Jarvis'}
+            className={`font-hud-mono flex h-9 cursor-pointer items-center gap-1.5 rounded-sm border px-2.5 text-[11px] tracking-wider uppercase transition ${
+              wakeMode
+                ? 'border-amber-300/70 bg-amber-500/20 text-amber-100 shadow-[0_0_14px_rgba(245,158,11,0.25)]'
+                : 'border-cyan-500/35 bg-cyan-950/40 text-cyan-300 hover:border-cyan-300 hover:text-cyan-100'
+            }`}
+          >
+            <Ear className="h-3.5 w-3.5" />
+            <span className="hidden xl:inline">WAKE</span>
           </button>
 
           <input
             type="text"
             value={displayValue}
             onChange={(e) => {
-              if (listening) return;
+              if (listening && !wakeMode) return;
               setInput(e.target.value);
             }}
             onFocus={() => {
@@ -623,7 +840,7 @@ export function JarvisCommandBar({
             onBlur={() => {
               inputFocusedRef.current = false;
             }}
-            placeholder='JARVIS // "show 3D map", "sync", "open CoD-Discord-Bot", or ask anything…'
+            placeholder='JARVIS // "hey jarvis open the 3D", "brief me", "pull up tabletrx"…'
             aria-label="JARVIS command bar"
             disabled={submitting}
             className={`font-hud-mono h-9 flex-1 rounded-sm border bg-[#020914]/85 px-3.5 text-xs text-cyan-100 placeholder-cyan-700/90 outline-none transition focus:border-cyan-300/70 ${
@@ -675,10 +892,9 @@ export function JarvisCommandBar({
         </form>
 
         <div className="hidden items-center gap-2 font-hud-mono text-[10px] text-slate-500 2xl:flex">
+          <span>[⌘K]</span>
+          <span>[?]</span>
           <span>[SPACE] PTT</span>
-          <span>[1] DASH</span>
-          <span>[2] 3D</span>
-          <span>[R] SYNC</span>
         </div>
       </div>
     </footer>

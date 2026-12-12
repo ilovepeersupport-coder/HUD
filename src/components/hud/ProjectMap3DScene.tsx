@@ -257,18 +257,36 @@ function RepoNode3D({ item, selected, onSelect, reducedMotion }: RepoNode3DProps
     };
   }, [hovered]);
 
+  const recentActivity = repo.activityScore >= 0.55 || Boolean(repo.pushedAt && Date.now() - Date.parse(repo.pushedAt) < 1000 * 60 * 60 * 72);
+  const ciFailing = repo.ciStatus === 'failure';
+
   useFrame((state, delta) => {
     if (reducedMotion) return;
+    const activityBoost = recentActivity ? 1.55 : 1;
+    const failBoost = ciFailing ? 1.8 : 1;
     if (wireRef.current) {
-      wireRef.current.rotation.y += delta * (selected ? 0.7 : 0.35);
-      wireRef.current.rotation.x += delta * 0.16;
+      wireRef.current.rotation.y += delta * (selected ? 0.7 : 0.35) * activityBoost;
+      wireRef.current.rotation.x += delta * 0.16 * activityBoost;
     }
     if (ringRef.current) {
-      ringRef.current.rotation.z -= delta * (selected ? 0.9 : 0.4);
+      ringRef.current.rotation.z -= delta * (selected ? 0.9 : 0.4) * failBoost;
+      const pulse = ciFailing
+        ? 0.55 + Math.sin(state.clock.elapsedTime * 6) * 0.45
+        : recentActivity
+          ? 0.7 + Math.sin(state.clock.elapsedTime * 3.2 + position[0]) * 0.3
+          : 1;
+      ringRef.current.scale.setScalar(pulse);
     }
     if (groupRef.current) {
-      const bob = Math.sin(state.clock.elapsedTime * 1.2 + position[0]) * 0.12;
+      const bobAmp = recentActivity ? 0.2 : 0.12;
+      const bob = Math.sin(state.clock.elapsedTime * (recentActivity ? 2.1 : 1.2) + position[0]) * bobAmp;
       groupRef.current.position.y = position[1] + bob;
+      if (ciFailing) {
+        const shake = Math.sin(state.clock.elapsedTime * 18) * 0.015;
+        groupRef.current.position.x = position[0] + shake;
+      } else {
+        groupRef.current.position.x = position[0];
+      }
     }
   });
 

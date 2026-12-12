@@ -4,23 +4,41 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, Info, X } from 'lucide-react';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { speakJarvis } from '@/hooks/useSpeechRecognition';
 import { formatSyncClock } from '@/lib/format';
+import {
+  getTimeOfDayGreeting,
+  type HudViewMode,
+  type LocalJarvisActionType,
+} from '@/lib/jarvis/local-commands';
 import type {
   RateLimitInfo,
   RepoDetailsApiResponse,
   ReposApiResponse,
   RepoSummary,
 } from '@/lib/github/types';
+import type { JarvisCommandRecord } from '@/lib/jarvis/types';
+import { AlertsSystem } from './AlertsSystem';
 import { BootSequence } from './BootSequence';
+import { BriefingCard } from './BriefingCard';
+import { BotsPanel } from './BotsPanel';
+import { CommandPalette } from './CommandPalette';
 import { DeploymentsPanel, type DeployHealthSummary } from './DeploymentsPanel';
+import { HistoryCharts } from './HistoryCharts';
 import { JarvisCommandBar } from './JarvisCommandBar';
+import { useKioskMode } from './KioskMode';
+import { MissionsPanel } from './MissionsPanel';
 import { ProjectMap3D } from './ProjectMap3D';
+import { RepoInsightsPanel } from './RepoInsightsPanel';
 import { RepoInspector } from './RepoInspector';
 import { RepoListSidebar } from './RepoListSidebar';
-import { TopHeader, type HudViewMode } from './TopHeader';
+import { ShortcutsHelp } from './ShortcutsHelp';
+import { TimelineView } from './TimelineView';
+import { TopHeader } from './TopHeader';
 
 const AUTO_REFRESH_SECONDS = 60;
 const BOOT_SESSION_KEY = 'hud_boot_seen_v1';
+const GREETING_SESSION_KEY = 'hud_greeting_spoken_v1';
 
 interface HudShellProps {
   operatorName: string;
@@ -40,6 +58,20 @@ export function HudShell({
 
   const [showBoot, setShowBoot] = useState(true);
   const [viewMode, setViewMode] = useState<HudViewMode>('dashboard');
+  const [muted, setMuted] = useState(false);
+  const [storageMode, setStorageMode] = useState<'upstash' | 'ephemeral'>('ephemeral');
+  const [missions, setMissions] = useState<JarvisCommandRecord[]>([]);
+  const [crewCommands, setCrewCommands] = useState<JarvisCommandRecord[]>([]);
+
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [briefingOpen, setBriefingOpen] = useState(false);
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [alertCount, setAlertCount] = useState(0);
+  const [kioskActive, setKioskActive] = useState(false);
+  const [largeType, setLargeType] = useState(false);
+  const [alertsRefreshKey, setAlertsRefreshKey] = useState(0);
+  const [focusBotName, setFocusBotName] = useState<string | null>(null);
 
   const [repos, setRepos] = useState<RepoSummary[]>(initialReposData?.repos ?? []);
   const [authMode, setAuthMode] = useState<'authenticated' | 'public_fallback'>(
@@ -77,14 +109,22 @@ export function HudShell({
   const selectedFullNameRef = useRef<string | null>(selectedRepo?.fullName ?? null);
   selectedFullNameRef.current = selectedRepo?.fullName ?? null;
 
-  // Show boot sequence on fresh browser session
+  const kiosk = useKioskMode({
+    active: kioskActive,
+    onActiveChange: setKioskActive,
+    viewMode,
+    onChangeView: setViewMode,
+    largeType,
+    onLargeTypeChange: setLargeType,
+  });
+
   useEffect(() => {
     try {
       if (sessionStorage.getItem(BOOT_SESSION_KEY) === '1') {
         setShowBoot(false);
       }
     } catch {
-      // ignore storage access issues
+      // ignore
     }
   }, []);
 
@@ -92,14 +132,19 @@ export function HudShell({
     setShowBoot(false);
     try {
       sessionStorage.setItem(BOOT_SESSION_KEY, '1');
+      if (sessionStorage.getItem(GREETING_SESSION_KEY) !== '1') {
+        sessionStorage.setItem(GREETING_SESSION_KEY, '1');
+        speakJarvis(getTimeOfDayGreeting(operatorName.split(' ')[0] || 'Jeffrey'), muted);
+      }
     } catch {
-      // ignore storage access issues
+      speakJarvis(getTimeOfDayGreeting(operatorName.split(' ')[0] || 'Jeffrey'), muted);
     }
-  }, []);
+  }, [muted, operatorName]);
 
   const bumpDeployments = useCallback((force = false) => {
     setDeployForceRefresh(force);
     setDeployRefreshKey((key) => key + 1);
+    setAlertsRefreshKey((key) => key + 1);
   }, []);
 
   const fetchRepoDetails = useCallback(
@@ -136,7 +181,6 @@ export function HudShell({
         setDetailsByFullName((prev) => ({ ...prev, [fullName]: payload }));
         setRateLimit(payload.rateLimit);
         setSyncedAt(payload.syncedAt);
-        // Keep repo summary CI status synchronized with fresh details
         setRepos((prev) =>
           prev.map((item) => (item.fullName === fullName ? payload.repo : item)),
         );
@@ -205,17 +249,14 @@ export function HudShell({
     [bumpDeployments, fetchRepoDetails, router],
   );
 
-  // Initial repos fetch if SSR didn't supply them
   useEffect(() => {
     if (!initialReposData && !initialError) {
       void fetchRepos(false);
     } else {
-      // Kick off first deployments refresh even when GitHub SSR already succeeded
       bumpDeployments(false);
     }
   }, [initialReposData, initialError, fetchRepos, bumpDeployments]);
 
-  // Load selected repo details whenever selection changes
   useEffect(() => {
     if (!selectedRepo) return;
     if (!detailsByFullName[selectedRepo.fullName]) {
@@ -223,7 +264,6 @@ export function HudShell({
     }
   }, [selectedRepo, detailsByFullName, fetchRepoDetails]);
 
-  // Auto-refresh every 60 seconds with live countdown (GitHub + deployments + uptime)
   useEffect(() => {
     const timer = window.setInterval(() => {
       setSecondsToNextSync((prev) => {
@@ -231,45 +271,43 @@ export function HudShell({
           void fetchRepos(false);
           if (selectedFullNameRef.current) {
             const [owner, name] = selectedFullNameRef.current.split('/');
-            if (owner && name) {
-              void fetchRepoDetails(owner, name, false);
-            }
+            if (owner && name) void fetchRepoDetails(owner, name, false);
           }
           return AUTO_REFRESH_SECONDS;
         }
         return prev - 1;
       });
     }, 1000);
-
     return () => window.clearInterval(timer);
   }, [fetchRepos, fetchRepoDetails]);
 
-  // Global keyboard shortcuts for fast TV / keyboard navigation
+  // Poll crew missions lightly for bot status dots
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')
-      ) {
-        return;
+    let cancelled = false;
+    async function loadCrew() {
+      try {
+        const res = await fetch('/api/jarvis/commands', { cache: 'no-store' });
+        if (!res.ok) return;
+        const payload = (await res.json()) as {
+          commands: JarvisCommandRecord[];
+          missions: JarvisCommandRecord[];
+          storage: 'upstash' | 'ephemeral';
+        };
+        if (cancelled) return;
+        setMissions(payload.missions ?? []);
+        setCrewCommands(payload.commands ?? []);
+        setStorageMode(payload.storage);
+      } catch {
+        // ignore
       }
-      if (showBoot) return;
-
-      if (event.key === '1') {
-        setViewMode('dashboard');
-      } else if (event.key === '2') {
-        setViewMode('map3d');
-      } else if (event.key.toLowerCase() === 'r') {
-        void fetchRepos(true);
-      } else if (event.key.toLowerCase() === 'b') {
-        setShowBoot(true);
-      }
+    }
+    void loadCrew();
+    const timer = window.setInterval(() => void loadCrew(), 15_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
     };
-
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [fetchRepos, showBoot]);
+  }, []);
 
   async function handleLogout() {
     try {
@@ -280,6 +318,141 @@ export function HudShell({
     }
   }
 
+  const openRepo = useCallback((repo: RepoSummary) => {
+    setSelectedRepo(repo);
+    setViewMode('dashboard');
+  }, []);
+
+  const openRepoGithub = useCallback((repo: RepoSummary) => {
+    window.open(repo.htmlUrl, '_blank', 'noopener,noreferrer');
+  }, []);
+
+  const runIntent = useCallback(
+    (type: LocalJarvisActionType) => {
+      switch (type) {
+        case 'show_dashboard':
+          setViewMode('dashboard');
+          break;
+        case 'show_map3d':
+          setViewMode('map3d');
+          break;
+        case 'show_deployments':
+          setViewMode('deployments');
+          break;
+        case 'show_timeline':
+          setViewMode('timeline');
+          break;
+        case 'show_alerts':
+          setAlertsOpen(true);
+          setViewMode('alerts');
+          break;
+        case 'brief_me':
+          setBriefingOpen(true);
+          break;
+        case 'kiosk_mode':
+          setKioskActive((v) => !v);
+          break;
+        case 'sync':
+          void fetchRepos(true);
+          break;
+        case 'lock':
+          void handleLogout();
+          break;
+        case 'mute':
+          setMuted(true);
+          break;
+        case 'unmute':
+          setMuted(false);
+          break;
+        case 'help':
+          setHelpOpen(true);
+          break;
+        case 'command_palette':
+          setPaletteOpen(true);
+          break;
+        default:
+          break;
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- logout is stable enough
+    [fetchRepos],
+  );
+
+  const sendBotMessage = useCallback(async (targetBot: string, message: string) => {
+    const res = await fetch('/api/jarvis/command', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        command: `${targetBot}: ${message}`,
+        source: 'text',
+        targetBot,
+        botMessage: message,
+      }),
+    });
+    if (res.ok) {
+      const payload = (await res.json()) as { command?: JarvisCommandRecord };
+      if (payload.command) {
+        setCrewCommands((prev) => [payload.command!, ...prev].slice(0, 40));
+        setMissions((prev) => [payload.command!, ...prev.filter((m) => m.commandId !== payload.command!.commandId)].slice(0, 40));
+      }
+      speakJarvis(`Sent to ${targetBot}.`, muted);
+    }
+  }, [muted]);
+
+  // Global keyboard shortcuts
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const typing =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setPaletteOpen(true);
+        return;
+      }
+
+      if (typing || showBoot) return;
+
+      if (event.key === '?' || (event.shiftKey && event.key === '/')) {
+        event.preventDefault();
+        setHelpOpen(true);
+        return;
+      }
+      if (event.key === 'Escape') {
+        setPaletteOpen(false);
+        setHelpOpen(false);
+        setBriefingOpen(false);
+        if (kioskActive) setKioskActive(false);
+        return;
+      }
+      if (event.key === '1') setViewMode('dashboard');
+      else if (event.key === '2') setViewMode('map3d');
+      else if (event.key === '3') setViewMode('deployments');
+      else if (event.key === '4') setViewMode('timeline');
+      else if (event.key === '5') {
+        setAlertsOpen(true);
+        setViewMode('alerts');
+      } else if (event.key.toLowerCase() === 'r') {
+        void fetchRepos(true);
+      } else if (event.key.toLowerCase() === 'b') {
+        setShowBoot(true);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [fetchRepos, kioskActive, showBoot]);
+
+  // When viewMode is alerts, keep drawer open
+  useEffect(() => {
+    if (viewMode === 'alerts') setAlertsOpen(true);
+  }, [viewMode]);
+
   const activeDetails = selectedRepo ? detailsByFullName[selectedRepo.fullName] ?? null : null;
 
   return (
@@ -289,7 +462,7 @@ export function HudShell({
       )}
 
       <TopHeader
-        viewMode={viewMode}
+        viewMode={viewMode === 'alerts' ? 'dashboard' : viewMode}
         onChangeView={setViewMode}
         operatorName={operatorName}
         operatorUsername={operatorUsername}
@@ -299,12 +472,29 @@ export function HudShell({
         syncing={syncing}
         secondsToNextSync={secondsToNextSync}
         deployHealth={deployHealth}
+        storageMode={storageMode}
+        alertCount={alertCount}
+        onOpenAlerts={() => {
+          setAlertsOpen(true);
+          setViewMode('alerts');
+        }}
         onManualSync={() => void fetchRepos(true)}
         onReplayBoot={() => setShowBoot(true)}
         onLogout={() => void handleLogout()}
+        kioskActive={kioskActive}
       />
 
-      {/* Rate-limit / Error / Public-Mode Status Strip */}
+      <AlertsSystem
+        muted={muted}
+        refreshKey={alertsRefreshKey}
+        open={alertsOpen}
+        onOpenChange={(open) => {
+          setAlertsOpen(open);
+          if (!open && viewMode === 'alerts') setViewMode('dashboard');
+        }}
+        onActiveCountChange={setAlertCount}
+      />
+
       {(globalError || (!dismissedWarnings && warnings.length > 0)) && (
         <div className="z-10 shrink-0 px-3 pt-2.5">
           {globalError ? (
@@ -343,24 +533,60 @@ export function HudShell({
         </div>
       )}
 
-      {/* Main Command Workspace */}
       <main className="relative flex min-h-0 flex-1 gap-3 overflow-hidden p-3">
-        <RepoListSidebar
-          repos={repos}
-          selectedFullName={selectedRepo?.fullName ?? null}
-          onSelectRepo={(repo) => setSelectedRepo(repo)}
-          loading={loadingRepos}
-        />
+        {viewMode !== 'map3d' && viewMode !== 'timeline' && (
+          <RepoListSidebar
+            repos={repos}
+            selectedFullName={selectedRepo?.fullName ?? null}
+            onSelectRepo={(repo) => setSelectedRepo(repo)}
+            loading={loadingRepos}
+          />
+        )}
 
-        {viewMode === 'dashboard' ? (
+        {viewMode === 'dashboard' || viewMode === 'alerts' ? (
           <>
-            <RepoInspector
-              selectedRepo={selectedRepo}
-              details={activeDetails}
-              loading={loadingDetails}
-              error={detailsError}
-              onFocusIn3D={() => setViewMode('map3d')}
-            />
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden">
+              <RepoInspector
+                selectedRepo={selectedRepo}
+                details={activeDetails}
+                loading={loadingDetails}
+                error={detailsError}
+                onFocusIn3D={() => setViewMode('map3d')}
+              />
+            </div>
+            <div className="flex w-[340px] shrink-0 flex-col gap-3 overflow-hidden xl:w-[380px]">
+              <div className="min-h-0 flex-[1.1]">
+                <MissionsPanel missions={missions} />
+              </div>
+              <div className="min-h-0 flex-[1.2]">
+                <BotsPanel
+                  missions={missions}
+                  commands={crewCommands}
+                  onSend={sendBotMessage}
+                  compact
+                  focusBotName={focusBotName}
+                  onFocusBotConsumed={() => setFocusBotName(null)}
+                />
+              </div>
+              <div className="min-h-[140px] shrink-0">
+                <HistoryCharts refreshKey={deployRefreshKey} />
+              </div>
+            </div>
+            <div className="hidden w-[320px] shrink-0 flex-col gap-3 overflow-hidden 2xl:flex">
+              <RepoInsightsPanel repo={selectedRepo} />
+              <div className="min-h-0 flex-1 overflow-hidden">
+                <DeploymentsPanel
+                  repos={repos}
+                  onOpen3DMap={() => setViewMode('map3d')}
+                  refreshKey={deployRefreshKey}
+                  forceRefresh={deployForceRefresh}
+                  onHealthChange={setDeployHealth}
+                />
+              </div>
+            </div>
+          </>
+        ) : viewMode === 'deployments' ? (
+          <>
             <DeploymentsPanel
               repos={repos}
               onOpen3DMap={() => setViewMode('map3d')}
@@ -368,7 +594,19 @@ export function HudShell({
               forceRefresh={deployForceRefresh}
               onHealthChange={setDeployHealth}
             />
+            <div className="flex w-[360px] shrink-0 flex-col gap-3 overflow-hidden">
+              <HistoryCharts refreshKey={deployRefreshKey} />
+              <BotsPanel
+                missions={missions}
+                commands={crewCommands}
+                onSend={sendBotMessage}
+                focusBotName={focusBotName}
+                onFocusBotConsumed={() => setFocusBotName(null)}
+              />
+            </div>
           </>
+        ) : viewMode === 'timeline' ? (
+          <TimelineView />
         ) : (
           <ProjectMap3D
             repos={repos}
@@ -381,17 +619,57 @@ export function HudShell({
         )}
       </main>
 
-      {/* Bottom Persistent JARVIS Command Bar (Milestone 3) */}
+      {kiosk.controls}
+
       <JarvisCommandBar
         repos={repos}
+        muted={muted}
+        onMutedChange={setMuted}
         onChangeView={setViewMode}
         onSync={() => void fetchRepos(true)}
         onLock={() => void handleLogout()}
-        onOpenRepo={(repo) => {
-          setSelectedRepo(repo);
+        onOpenRepo={openRepo}
+        onOpenRepoGithub={openRepoGithub}
+        onBrief={() => setBriefingOpen(true)}
+        onToggleKiosk={() => setKioskActive((v) => !v)}
+        onOpenAlerts={() => {
+          setAlertsOpen(true);
+          setViewMode('alerts');
+        }}
+        onOpenHelp={() => setHelpOpen(true)}
+        onOpenPalette={() => setPaletteOpen(true)}
+        onStorageChange={setStorageMode}
+        onMissionsChange={setMissions}
+      />
+
+      <BriefingCard
+        open={briefingOpen}
+        onClose={() => setBriefingOpen(false)}
+        muted={muted}
+      />
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        repos={repos}
+        onRunIntent={runIntent}
+        onChangeView={setViewMode}
+        onOpenRepo={openRepo}
+        onSync={() => void fetchRepos(true)}
+        onLock={() => void handleLogout()}
+        onBrief={() => setBriefingOpen(true)}
+        onToggleKiosk={() => setKioskActive((v) => !v)}
+        onOpenAlerts={() => {
+          setAlertsOpen(true);
+          setViewMode('alerts');
+        }}
+        onOpenHelp={() => setHelpOpen(true)}
+        onMessageBot={(botName) => {
+          setPaletteOpen(false);
           setViewMode('dashboard');
+          setFocusBotName(botName);
         }}
       />
+      <ShortcutsHelp open={helpOpen} onClose={() => setHelpOpen(false)} />
     </div>
   );
 }

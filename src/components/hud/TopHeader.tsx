@@ -4,10 +4,13 @@ import {
   Activity,
   Box,
   Cloud,
+  Database,
   LayoutDashboard,
   LogOut,
   Power,
+  Radio,
   RefreshCw,
+  Rocket,
   ShieldCheck,
   Triangle,
   Wifi,
@@ -15,9 +18,11 @@ import {
 import { formatSyncClock } from '@/lib/format';
 import type { DeployProviderHealth } from '@/lib/deployments/types';
 import type { RateLimitInfo } from '@/lib/github/types';
+import type { HudViewMode } from '@/lib/jarvis/local-commands';
 import type { DeployHealthSummary } from './DeploymentsPanel';
+import { AlertsChip } from './AlertsSystem';
 
-export type HudViewMode = 'dashboard' | 'map3d';
+export type { HudViewMode };
 
 interface TopHeaderProps {
   viewMode: HudViewMode;
@@ -30,9 +35,13 @@ interface TopHeaderProps {
   syncing: boolean;
   secondsToNextSync: number;
   deployHealth: DeployHealthSummary;
+  storageMode: 'upstash' | 'ephemeral';
+  alertCount: number;
+  onOpenAlerts: () => void;
   onManualSync: () => void;
   onReplayBoot: () => void;
   onLogout: () => void;
+  kioskActive?: boolean;
 }
 
 function vercelChip(health: DeployProviderHealth) {
@@ -134,6 +143,13 @@ function uptimeChip(health: DeployHealthSummary['uptime']) {
   }
 }
 
+const VIEW_BUTTONS: Array<{ mode: HudViewMode; label: string; short: string; key: string; Icon: typeof LayoutDashboard }> = [
+  { mode: 'dashboard', label: 'Dashboard', short: 'Dash', key: '1', Icon: LayoutDashboard },
+  { mode: 'map3d', label: '3D Map', short: '3D', key: '2', Icon: Box },
+  { mode: 'deployments', label: 'Deploys', short: 'Dep', key: '3', Icon: Rocket },
+  { mode: 'timeline', label: 'Timeline', short: 'Time', key: '4', Icon: Radio },
+];
+
 export function TopHeader({
   viewMode,
   onChangeView,
@@ -145,9 +161,13 @@ export function TopHeader({
   syncing,
   secondsToNextSync,
   deployHealth,
+  storageMode,
+  alertCount,
+  onOpenAlerts,
   onManualSync,
   onReplayBoot,
   onLogout,
+  kioskActive = false,
 }: TopHeaderProps) {
   const remaining = rateLimit?.remaining;
   const limit = rateLimit?.limit;
@@ -156,10 +176,10 @@ export function TopHeader({
   const vercel = vercelChip(deployHealth.vercel);
   const cloudflare = cloudflareChip(deployHealth.cloudflare);
   const uptime = uptimeChip(deployHealth.uptime);
+  const storeLabel = storageMode === 'upstash' ? 'REDIS' : 'MEMORY';
 
   return (
     <header className="hud-panel relative z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-x-0 border-t-0 px-4">
-      {/* Left: Brand & Operator Identity */}
       <div className="flex min-w-0 items-center gap-3.5">
         <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-cyan-400/60 bg-cyan-500/10 shadow-[0_0_18px_rgba(0,229,255,0.3)]">
           <svg viewBox="0 0 36 36" className="h-8 w-8">
@@ -191,8 +211,13 @@ export function TopHeader({
               HUD
             </span>
             <span className="font-hud-mono rounded-sm border border-cyan-400/35 bg-cyan-500/10 px-1.5 py-0.5 text-[9px] tracking-widest text-cyan-300">
-              MK-II
+              MK-IV
             </span>
+            {kioskActive && (
+              <span className="font-hud-mono rounded-sm border border-amber-400/40 bg-amber-500/10 px-1.5 py-0.5 text-[9px] text-amber-200">
+                KIOSK
+              </span>
+            )}
             <span className="hidden font-hud-mono text-[10px] tracking-[0.18em] text-cyan-400/75 uppercase 2xl:inline">
               TABLETRX LABS · TABWYN COMMAND
             </span>
@@ -205,63 +230,56 @@ export function TopHeader({
         </div>
       </div>
 
-      {/* Center: Primary Mode Switcher */}
-      <nav aria-label="HUD View Mode" className="flex shrink-0 items-center gap-2">
-        <button
-          type="button"
-          onClick={() => onChangeView('dashboard')}
-          className={`font-hud-mono flex cursor-pointer items-center gap-2 rounded-sm border px-3.5 py-1.5 text-xs tracking-[0.14em] uppercase transition ${
-            viewMode === 'dashboard'
-              ? 'border-cyan-300/80 bg-cyan-500/20 text-cyan-50 shadow-[0_0_20px_rgba(0,229,255,0.28)]'
-              : 'border-cyan-500/25 bg-cyan-950/30 text-cyan-300/75 hover:border-cyan-400/50 hover:text-cyan-100'
-          }`}
-        >
-          <LayoutDashboard className="h-3.5 w-3.5" />
-          <span className="hidden lg:inline">Command Dashboard</span>
-          <span className="lg:hidden">Dash</span>
-          <kbd className="hidden rounded border border-cyan-400/30 px-1 text-[9px] text-cyan-300/80 xl:inline">
-            1
-          </kbd>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onChangeView('map3d')}
-          className={`font-hud-mono flex cursor-pointer items-center gap-2 rounded-sm border px-3.5 py-1.5 text-xs tracking-[0.14em] uppercase transition ${
-            viewMode === 'map3d'
-              ? 'border-cyan-300/80 bg-cyan-500/20 text-cyan-50 shadow-[0_0_20px_rgba(0,229,255,0.28)]'
-              : 'border-cyan-500/25 bg-cyan-950/30 text-cyan-300/75 hover:border-cyan-400/50 hover:text-cyan-100'
-          }`}
-        >
-          <Box className="h-3.5 w-3.5" />
-          <span className="hidden lg:inline">3D Project Map</span>
-          <span className="lg:hidden">3D</span>
-          <kbd className="hidden rounded border border-cyan-400/30 px-1 text-[9px] text-cyan-300/80 xl:inline">
-            2
-          </kbd>
-        </button>
+      <nav aria-label="HUD View Mode" className="flex shrink-0 items-center gap-1.5">
+        {VIEW_BUTTONS.map(({ mode, label, short, key, Icon }) => (
+          <button
+            key={mode}
+            type="button"
+            onClick={() => onChangeView(mode)}
+            className={`font-hud-mono flex cursor-pointer items-center gap-1.5 rounded-sm border px-2.5 py-1.5 text-[11px] tracking-[0.12em] uppercase transition ${
+              viewMode === mode
+                ? 'border-cyan-300/80 bg-cyan-500/20 text-cyan-50 shadow-[0_0_20px_rgba(0,229,255,0.28)]'
+                : 'border-cyan-500/25 bg-cyan-950/30 text-cyan-300/75 hover:border-cyan-400/50 hover:text-cyan-100'
+            }`}
+          >
+            <Icon className="h-3.5 w-3.5" />
+            <span className="hidden xl:inline">{label}</span>
+            <span className="xl:hidden">{short}</span>
+            <kbd className="hidden rounded border border-cyan-400/30 px-1 text-[9px] text-cyan-300/80 2xl:inline">
+              {key}
+            </kbd>
+          </button>
+        ))}
       </nav>
 
-      {/* Right: Telemetry, Deploy Health, Sync & Controls */}
       <div className="flex items-center gap-2 font-hud-mono text-[11px]">
-        {/* Token / Public Fallback Badge */}
         <div
           className={`hidden items-center gap-1.5 rounded-sm border px-2 py-1 text-[10px] tracking-wider uppercase xl:flex ${
-            authMode === 'authenticated'
+            storageMode === 'upstash'
               ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-300'
               : 'border-amber-400/40 bg-amber-500/10 text-amber-200'
           }`}
           title={
-            authMode === 'authenticated'
-              ? 'Server-side GITHUB_TOKEN active (private + public repos)'
-              : 'No GITHUB_TOKEN set — showing public repos of ilovepeersupport-coder'
+            storageMode === 'upstash'
+              ? 'Durable Upstash Redis (KV_REST_API_* / hud-redis)'
+              : 'In-memory fallback — set KV_REST_API_URL + KV_REST_API_TOKEN for Redis'
           }
+        >
+          <Database className="h-3.5 w-3.5" />
+          <span>STORE: {storeLabel}</span>
+        </div>
+
+        <div
+          className={`hidden items-center gap-1.5 rounded-sm border px-2 py-1 text-[10px] tracking-wider uppercase 2xl:flex ${
+            authMode === 'authenticated'
+              ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-300'
+              : 'border-amber-400/40 bg-amber-500/10 text-amber-200'
+          }`}
         >
           <ShieldCheck className="h-3.5 w-3.5" />
           <span>{authMode === 'authenticated' ? 'TOKEN LIVE' : 'PUBLIC API'}</span>
         </div>
 
-        {/* Milestone 2 Deploy Health Chips */}
         <div
           className={`hidden items-center gap-1 rounded-sm border px-2 py-1 text-[10px] tracking-wider uppercase 2xl:flex ${vercel.className}`}
           title={vercel.title}
@@ -284,7 +302,8 @@ export function TopHeader({
           <span>{uptime.label}</span>
         </div>
 
-        {/* GitHub API Quota */}
+        <AlertsChip count={alertCount} onClick={onOpenAlerts} />
+
         {limit !== null && limit !== undefined && (
           <div
             className={`hidden items-center gap-1.5 rounded-sm border px-2 py-1 text-[10px] 2xl:flex ${
@@ -305,7 +324,6 @@ export function TopHeader({
           </div>
         )}
 
-        {/* Last Synced + Auto-Refresh Countdown */}
         <div className="flex items-center gap-2 rounded-sm border border-cyan-500/25 bg-[#020a15]/80 px-2.5 py-1 text-[10px]">
           <span className="h-1.5 w-1.5 rounded-full bg-cyan-400 shadow-[0_0_8px_#00e5ff]" />
           <span className="text-slate-400">SYNCED</span>

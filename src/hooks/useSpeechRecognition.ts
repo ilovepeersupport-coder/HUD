@@ -46,6 +46,8 @@ function getSpeechRecognitionCtor(): SpeechRecognitionConstructor | null {
 export function useSpeechRecognition(options?: {
   onFinal?: (transcript: string) => void;
   lang?: string;
+  /** When true, recognition auto-restarts after natural end (wake-word mode). */
+  continuousListen?: boolean;
 }) {
   const [supported, setSupported] = useState(false);
   const [listening, setListening] = useState(false);
@@ -55,7 +57,9 @@ export function useSpeechRecognition(options?: {
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const intentionalStopRef = useRef(false);
   const onFinalRef = useRef(options?.onFinal);
+  const continuousListenRef = useRef(Boolean(options?.continuousListen));
   onFinalRef.current = options?.onFinal;
+  continuousListenRef.current = Boolean(options?.continuousListen);
 
   useEffect(() => {
     setSupported(Boolean(getSpeechRecognitionCtor()));
@@ -85,7 +89,6 @@ export function useSpeechRecognition(options?: {
     setError(null);
     intentionalStopRef.current = false;
 
-    // Recreate each session for reliable push-to-talk behavior across browsers
     if (recognitionRef.current) {
       try {
         recognitionRef.current.onresult = null;
@@ -132,8 +135,17 @@ export function useSpeechRecognition(options?: {
 
     recognition.onend = () => {
       setListening(false);
-      if (!intentionalStopRef.current) {
-        // Natural end — keep interim cleared if empty
+      if (!intentionalStopRef.current && continuousListenRef.current) {
+        // Auto-restart for always-listening wake-word mode
+        window.setTimeout(() => {
+          if (intentionalStopRef.current || !continuousListenRef.current) return;
+          try {
+            recognition.start();
+            setListening(true);
+          } catch {
+            // ignore restart races
+          }
+        }, 250);
       }
     };
 
