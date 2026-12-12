@@ -12,7 +12,7 @@ import type {
   RepoSummary,
 } from '@/lib/github/types';
 import { BootSequence } from './BootSequence';
-import { DeploymentsStubPanel } from './DeploymentsStubPanel';
+import { DeploymentsPanel, type DeployHealthSummary } from './DeploymentsPanel';
 import { JarvisCommandBar } from './JarvisCommandBar';
 import { ProjectMap3D } from './ProjectMap3D';
 import { RepoInspector } from './RepoInspector';
@@ -66,6 +66,14 @@ export function HudShell({
   const [loadingDetails, setLoadingDetails] = useState(false);
   const [detailsError, setDetailsError] = useState<string | null>(null);
 
+  const [deployRefreshKey, setDeployRefreshKey] = useState(0);
+  const [deployForceRefresh, setDeployForceRefresh] = useState(false);
+  const [deployHealth, setDeployHealth] = useState<DeployHealthSummary>({
+    vercel: 'unconfigured',
+    cloudflare: 'unconfigured',
+    uptime: 'unknown',
+  });
+
   const selectedFullNameRef = useRef<string | null>(selectedRepo?.fullName ?? null);
   selectedFullNameRef.current = selectedRepo?.fullName ?? null;
 
@@ -87,6 +95,11 @@ export function HudShell({
     } catch {
       // ignore storage access issues
     }
+  }, []);
+
+  const bumpDeployments = useCallback((force = false) => {
+    setDeployForceRefresh(force);
+    setDeployRefreshKey((key) => key + 1);
   }, []);
 
   const fetchRepoDetails = useCallback(
@@ -186,17 +199,21 @@ export function HudShell({
         setLoadingRepos(false);
         setSyncing(false);
         setSecondsToNextSync(AUTO_REFRESH_SECONDS);
+        bumpDeployments(force);
       }
     },
-    [fetchRepoDetails, router],
+    [bumpDeployments, fetchRepoDetails, router],
   );
 
   // Initial repos fetch if SSR didn't supply them
   useEffect(() => {
     if (!initialReposData && !initialError) {
       void fetchRepos(false);
+    } else {
+      // Kick off first deployments refresh even when GitHub SSR already succeeded
+      bumpDeployments(false);
     }
-  }, [initialReposData, initialError, fetchRepos]);
+  }, [initialReposData, initialError, fetchRepos, bumpDeployments]);
 
   // Load selected repo details whenever selection changes
   useEffect(() => {
@@ -206,7 +223,7 @@ export function HudShell({
     }
   }, [selectedRepo, detailsByFullName, fetchRepoDetails]);
 
-  // Auto-refresh every 60 seconds with live countdown
+  // Auto-refresh every 60 seconds with live countdown (GitHub + deployments + uptime)
   useEffect(() => {
     const timer = window.setInterval(() => {
       setSecondsToNextSync((prev) => {
@@ -281,6 +298,7 @@ export function HudShell({
         syncedAt={syncedAt}
         syncing={syncing}
         secondsToNextSync={secondsToNextSync}
+        deployHealth={deployHealth}
         onManualSync={() => void fetchRepos(true)}
         onReplayBoot={() => setShowBoot(true)}
         onLogout={() => void handleLogout()}
@@ -343,9 +361,12 @@ export function HudShell({
               error={detailsError}
               onFocusIn3D={() => setViewMode('map3d')}
             />
-            <DeploymentsStubPanel
+            <DeploymentsPanel
               repos={repos}
               onOpen3DMap={() => setViewMode('map3d')}
+              refreshKey={deployRefreshKey}
+              forceRefresh={deployForceRefresh}
+              onHealthChange={setDeployHealth}
             />
           </>
         ) : (
@@ -360,7 +381,7 @@ export function HudShell({
         )}
       </main>
 
-      {/* Bottom Persistent JARVIS Command Bar (Milestone 2 Stub) */}
+      {/* Bottom Persistent JARVIS Command Bar (still stubbed for later milestones) */}
       <JarvisCommandBar />
     </div>
   );

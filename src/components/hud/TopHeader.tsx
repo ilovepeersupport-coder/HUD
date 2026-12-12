@@ -1,16 +1,21 @@
 'use client';
 
 import {
+  Activity,
   Box,
+  Cloud,
   LayoutDashboard,
   LogOut,
   Power,
   RefreshCw,
   ShieldCheck,
+  Triangle,
   Wifi,
 } from 'lucide-react';
 import { formatSyncClock } from '@/lib/format';
+import type { DeployProviderHealth } from '@/lib/deployments/types';
 import type { RateLimitInfo } from '@/lib/github/types';
+import type { DeployHealthSummary } from './DeploymentsPanel';
 
 export type HudViewMode = 'dashboard' | 'map3d';
 
@@ -24,9 +29,109 @@ interface TopHeaderProps {
   syncedAt: string | null;
   syncing: boolean;
   secondsToNextSync: number;
+  deployHealth: DeployHealthSummary;
   onManualSync: () => void;
   onReplayBoot: () => void;
   onLogout: () => void;
+}
+
+function vercelChip(health: DeployProviderHealth) {
+  switch (health) {
+    case 'ok':
+      return {
+        label: 'V READY',
+        className: 'border-cyan-400/45 bg-cyan-500/15 text-cyan-200',
+        title: 'Vercel production deployments READY',
+      };
+    case 'building':
+      return {
+        label: 'V BUILD',
+        className: 'border-amber-400/45 bg-amber-500/15 text-amber-200',
+        title: 'Vercel production deployment currently building',
+      };
+    case 'degraded':
+      return {
+        label: 'V DEGR',
+        className: 'border-amber-400/45 bg-amber-500/15 text-amber-200',
+        title: 'Vercel fleet degraded',
+      };
+    case 'error':
+      return {
+        label: 'V ERR',
+        className: 'border-red-500/50 bg-red-500/15 text-red-200',
+        title: 'Vercel production deployment ERROR',
+      };
+    default:
+      return {
+        label: 'V —',
+        className: 'border-cyan-500/25 bg-cyan-950/40 text-cyan-400/80',
+        title: 'VERCEL_TOKEN not configured',
+      };
+  }
+}
+
+function cloudflareChip(health: DeployProviderHealth) {
+  switch (health) {
+    case 'ok':
+      return {
+        label: 'CF OK',
+        className: 'border-cyan-400/45 bg-cyan-500/15 text-cyan-200',
+        title: 'Cloudflare zones / Workers / Pages healthy',
+      };
+    case 'building':
+      return {
+        label: 'CF BUILD',
+        className: 'border-amber-400/45 bg-amber-500/15 text-amber-200',
+        title: 'Cloudflare Pages deployment in progress',
+      };
+    case 'degraded':
+      return {
+        label: 'CF DEGR',
+        className: 'border-amber-400/45 bg-amber-500/15 text-amber-200',
+        title: 'Cloudflare partial permissions or inactive zone',
+      };
+    case 'error':
+      return {
+        label: 'CF ERR',
+        className: 'border-red-500/50 bg-red-500/15 text-red-200',
+        title: 'Cloudflare API fault',
+      };
+    default:
+      return {
+        label: 'CF —',
+        className: 'border-cyan-500/25 bg-cyan-950/40 text-cyan-400/80',
+        title: 'CF_API_TOKEN not configured',
+      };
+  }
+}
+
+function uptimeChip(health: DeployHealthSummary['uptime']) {
+  switch (health) {
+    case 'up':
+      return {
+        label: 'UP',
+        className: 'border-emerald-400/45 bg-emerald-500/15 text-emerald-300',
+        title: 'Tabwyn uptime probes all UP',
+      };
+    case 'degraded':
+      return {
+        label: 'DEG',
+        className: 'border-amber-400/45 bg-amber-500/15 text-amber-200',
+        title: 'Tabwyn uptime degraded (slow or 4xx)',
+      };
+    case 'down':
+      return {
+        label: 'DOWN',
+        className: 'border-red-500/50 bg-red-500/15 text-red-200',
+        title: 'One or more Tabwyn uptime probes DOWN',
+      };
+    default:
+      return {
+        label: '…',
+        className: 'border-cyan-500/25 bg-cyan-950/40 text-cyan-400/80',
+        title: 'Tabwyn uptime awaiting first probe',
+      };
+  }
 }
 
 export function TopHeader({
@@ -39,6 +144,7 @@ export function TopHeader({
   syncedAt,
   syncing,
   secondsToNextSync,
+  deployHealth,
   onManualSync,
   onReplayBoot,
   onLogout,
@@ -47,11 +153,15 @@ export function TopHeader({
   const limit = rateLimit?.limit;
   const lowQuota = remaining !== null && remaining !== undefined && remaining <= 10;
 
+  const vercel = vercelChip(deployHealth.vercel);
+  const cloudflare = cloudflareChip(deployHealth.cloudflare);
+  const uptime = uptimeChip(deployHealth.uptime);
+
   return (
-    <header className="hud-panel relative z-20 flex h-14 shrink-0 items-center justify-between gap-4 border-x-0 border-t-0 px-4">
+    <header className="hud-panel relative z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-x-0 border-t-0 px-4">
       {/* Left: Brand & Operator Identity */}
-      <div className="flex items-center gap-3.5">
-        <div className="relative flex h-9 w-9 items-center justify-center rounded-full border border-cyan-400/60 bg-cyan-500/10 shadow-[0_0_18px_rgba(0,229,255,0.3)]">
+      <div className="flex min-w-0 items-center gap-3.5">
+        <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-cyan-400/60 bg-cyan-500/10 shadow-[0_0_18px_rgba(0,229,255,0.3)]">
           <svg viewBox="0 0 36 36" className="h-8 w-8">
             <circle
               cx="18"
@@ -75,28 +185,28 @@ export function TopHeader({
           </svg>
         </div>
 
-        <div className="leading-tight">
+        <div className="min-w-0 leading-tight">
           <div className="flex items-center gap-2">
             <span className="font-hud-display text-sm font-bold tracking-[0.2em] text-cyan-100 hud-glow-cyan">
               HUD
             </span>
             <span className="font-hud-mono rounded-sm border border-cyan-400/35 bg-cyan-500/10 px-1.5 py-0.5 text-[9px] tracking-widest text-cyan-300">
-              MK-I
+              MK-II
             </span>
-            <span className="hidden font-hud-mono text-[10px] tracking-[0.18em] text-cyan-400/75 uppercase xl:inline">
+            <span className="hidden font-hud-mono text-[10px] tracking-[0.18em] text-cyan-400/75 uppercase 2xl:inline">
               TABLETRX LABS · TABWYN COMMAND
             </span>
           </div>
           <div className="font-hud-mono mt-0.5 flex items-center gap-2 text-[10px] text-slate-400">
-            <span className="text-cyan-200/90">{operatorName}</span>
+            <span className="truncate text-cyan-200/90">{operatorName}</span>
             <span className="text-cyan-600">/</span>
-            <span className="text-cyan-400/80">@{operatorUsername}</span>
+            <span className="truncate text-cyan-400/80">@{operatorUsername}</span>
           </div>
         </div>
       </div>
 
       {/* Center: Primary Mode Switcher */}
-      <nav aria-label="HUD View Mode" className="flex items-center gap-2">
+      <nav aria-label="HUD View Mode" className="flex shrink-0 items-center gap-2">
         <button
           type="button"
           onClick={() => onChangeView('dashboard')}
@@ -107,8 +217,9 @@ export function TopHeader({
           }`}
         >
           <LayoutDashboard className="h-3.5 w-3.5" />
-          <span>Command Dashboard</span>
-          <kbd className="hidden rounded border border-cyan-400/30 px-1 text-[9px] text-cyan-300/80 lg:inline">
+          <span className="hidden lg:inline">Command Dashboard</span>
+          <span className="lg:hidden">Dash</span>
+          <kbd className="hidden rounded border border-cyan-400/30 px-1 text-[9px] text-cyan-300/80 xl:inline">
             1
           </kbd>
         </button>
@@ -123,18 +234,19 @@ export function TopHeader({
           }`}
         >
           <Box className="h-3.5 w-3.5" />
-          <span>3D Project Map</span>
-          <kbd className="hidden rounded border border-cyan-400/30 px-1 text-[9px] text-cyan-300/80 lg:inline">
+          <span className="hidden lg:inline">3D Project Map</span>
+          <span className="lg:hidden">3D</span>
+          <kbd className="hidden rounded border border-cyan-400/30 px-1 text-[9px] text-cyan-300/80 xl:inline">
             2
           </kbd>
         </button>
       </nav>
 
-      {/* Right: Telemetry, Sync & Controls */}
-      <div className="flex items-center gap-2.5 font-hud-mono text-[11px]">
+      {/* Right: Telemetry, Deploy Health, Sync & Controls */}
+      <div className="flex items-center gap-2 font-hud-mono text-[11px]">
         {/* Token / Public Fallback Badge */}
         <div
-          className={`hidden items-center gap-1.5 rounded-sm border px-2.5 py-1 text-[10px] tracking-wider uppercase lg:flex ${
+          className={`hidden items-center gap-1.5 rounded-sm border px-2 py-1 text-[10px] tracking-wider uppercase xl:flex ${
             authMode === 'authenticated'
               ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-300'
               : 'border-amber-400/40 bg-amber-500/10 text-amber-200'
@@ -149,10 +261,33 @@ export function TopHeader({
           <span>{authMode === 'authenticated' ? 'TOKEN LIVE' : 'PUBLIC API'}</span>
         </div>
 
+        {/* Milestone 2 Deploy Health Chips */}
+        <div
+          className={`hidden items-center gap-1 rounded-sm border px-2 py-1 text-[10px] tracking-wider uppercase 2xl:flex ${vercel.className}`}
+          title={vercel.title}
+        >
+          <Triangle className="h-3 w-3 fill-current/20" />
+          <span>{vercel.label}</span>
+        </div>
+        <div
+          className={`hidden items-center gap-1 rounded-sm border px-2 py-1 text-[10px] tracking-wider uppercase 2xl:flex ${cloudflare.className}`}
+          title={cloudflare.title}
+        >
+          <Cloud className="h-3 w-3" />
+          <span>{cloudflare.label}</span>
+        </div>
+        <div
+          className={`hidden items-center gap-1 rounded-sm border px-2 py-1 text-[10px] tracking-wider uppercase xl:flex ${uptime.className}`}
+          title={uptime.title}
+        >
+          <Activity className="h-3 w-3" />
+          <span>{uptime.label}</span>
+        </div>
+
         {/* GitHub API Quota */}
         {limit !== null && limit !== undefined && (
           <div
-            className={`hidden items-center gap-1.5 rounded-sm border px-2.5 py-1 text-[10px] xl:flex ${
+            className={`hidden items-center gap-1.5 rounded-sm border px-2 py-1 text-[10px] 2xl:flex ${
               lowQuota
                 ? 'border-red-400/50 bg-red-500/15 text-red-200'
                 : 'border-cyan-500/25 bg-cyan-950/40 text-cyan-200/90'
@@ -182,7 +317,7 @@ export function TopHeader({
           type="button"
           onClick={onManualSync}
           disabled={syncing}
-          title="Force refresh live GitHub telemetry (R)"
+          title="Force refresh live GitHub + deploy telemetry (R)"
           className="flex cursor-pointer items-center gap-1.5 rounded-sm border border-cyan-400/40 bg-cyan-500/10 px-2.5 py-1.5 text-[10px] tracking-wider text-cyan-100 uppercase transition hover:border-cyan-300 hover:bg-cyan-400/20 disabled:opacity-50"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
