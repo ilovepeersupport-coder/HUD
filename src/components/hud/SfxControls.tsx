@@ -66,7 +66,7 @@ export function SfxControls({ compact = false }: SfxControlsProps) {
 
   return (
     <div
-      className={`font-hud-mono flex items-center gap-1.5 rounded-sm border px-2 py-1 text-[10px] ${
+      className={`font-hud-mono flex shrink-0 items-center gap-1 whitespace-nowrap rounded-sm border px-1.5 py-1 text-[9px] ${
         enabled
           ? 'border-cyan-500/30 bg-cyan-950/40 text-cyan-200'
           : 'border-slate-600/40 bg-slate-900/40 text-slate-400'
@@ -103,10 +103,10 @@ export function SfxControls({ compact = false }: SfxControlsProps) {
           setSfxVolume(next);
           if (getSfxVolume() > 0 && isSfxEnabled()) playSfx('hover');
         }}
-        className="h-1 w-14 cursor-pointer accent-cyan-400 disabled:opacity-40"
+        className={`h-1 cursor-pointer accent-cyan-400 disabled:opacity-40 ${compact ? 'w-10' : 'w-14'}`}
         aria-label="SFX volume"
       />
-      <kbd className="hidden rounded border border-cyan-500/25 px-1 text-[9px] text-cyan-500/80 2xl:inline">
+      <kbd className="hidden rounded border border-cyan-500/25 px-1 text-[9px] text-cyan-500/80 min-[1600px]:inline">
         M
       </kbd>
     </div>

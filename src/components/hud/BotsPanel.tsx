@@ -165,7 +165,11 @@ export function BotsPanel({
         <span className="font-hud-mono text-[10px] text-cyan-400/80">{bots.length}</span>
       </div>
 
-      <div className="hud-scroll grid flex-1 grid-cols-2 gap-2 overflow-y-auto p-3 xl:grid-cols-3">
+      <div
+        className={`hud-scroll grid min-h-0 flex-1 content-start gap-1.5 overflow-y-auto p-2.5 ${
+          compact ? 'grid-cols-3' : 'grid-cols-2 xl:grid-cols-3'
+        }`}
+      >
         {bots.map((bot) => {
           const { status, latest } = statusForBot(bot, missions, commands);
           const hex = botAccentHex(bot.accent);
@@ -175,32 +179,41 @@ export function BotsPanel({
               key={bot.name}
               type="button"
               onClick={() => setSelected(bot)}
-              className={`cursor-pointer rounded-sm border p-2.5 text-left transition ${
+              className={`cursor-pointer rounded-sm border text-left transition ${
+                compact ? 'p-1.5' : 'p-2.5'
+              } ${
                 active
                   ? 'border-cyan-300/70 bg-cyan-500/15 shadow-[0_0_16px_rgba(0,229,255,0.2)]'
                   : 'border-cyan-500/20 bg-[#020812]/85 hover:border-cyan-400/45'
               }`}
               style={{ boxShadow: active ? `0 0 18px ${hex}33` : undefined }}
+              title={bot.role}
             >
-              <div className="flex items-start justify-between gap-2">
+              <div className="flex items-start justify-between gap-1">
                 <div
-                  className="flex h-7 w-7 items-center justify-center rounded-sm border"
+                  className={`flex items-center justify-center rounded-sm border ${
+                    compact ? 'h-6 w-6' : 'h-7 w-7'
+                  }`}
                   style={{ borderColor: `${hex}66`, color: hex, background: `${hex}18` }}
                 >
-                  <BotIcon icon={bot.icon} className="h-3.5 w-3.5" />
+                  <BotIcon icon={bot.icon} className={compact ? 'h-3 w-3' : 'h-3.5 w-3.5'} />
                 </div>
-                <span className={`mt-1 h-2 w-2 rounded-full ${STATUS_DOT[status]}`} title={status} />
+                <span className={`mt-0.5 h-2 w-2 rounded-full ${STATUS_DOT[status]}`} title={status} />
               </div>
-              <p className="mt-2 truncate font-hud-mono text-[11px] font-semibold text-cyan-50">
+              <p
+                className={`mt-1.5 truncate font-hud-mono font-semibold text-cyan-50 ${
+                  compact ? 'text-[10px]' : 'text-[11px]'
+                }`}
+              >
                 {bot.name}
               </p>
-              <p className="truncate text-[9px] text-slate-400">{bot.role}</p>
-              {latest?.message && (
+              {!compact && <p className="truncate text-[9px] text-slate-400">{bot.role}</p>}
+              {latest?.message && !compact && (
                 <p className="mt-1.5 line-clamp-2 text-[9px] leading-snug text-cyan-200/80">
                   {latest.message}
                 </p>
               )}
-              {latest && (
+              {latest && !compact && (
                 <p className="mt-1 text-[8px] text-slate-500">
                   {formatRelativeTime(latest.updatedAt)}
                 </p>

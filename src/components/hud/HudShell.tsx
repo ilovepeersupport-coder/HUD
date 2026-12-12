@@ -577,11 +577,11 @@ export function HudShell({
                 onFocusIn3D={() => setViewMode('map3d')}
               />
             </div>
-            <div className="flex w-[340px] shrink-0 flex-col gap-3 overflow-hidden xl:w-[380px]">
-              <div className="min-h-0 flex-[1.1]">
+            <div className="flex w-[340px] shrink-0 flex-col gap-3 overflow-hidden xl:w-[400px]">
+              <div className="min-h-0 basis-[22%] shrink-0 grow-0">
                 <MissionsPanel missions={missions} />
               </div>
-              <div className="min-h-0 flex-[1.2]">
+              <div className="min-h-0 flex-1">
                 <BotsPanel
                   missions={missions}
                   commands={crewCommands}
@@ -591,7 +591,7 @@ export function HudShell({
                   onFocusBotConsumed={() => setFocusBotName(null)}
                 />
               </div>
-              <div className="min-h-[140px] shrink-0">
+              <div className="h-[120px] shrink-0">
                 <HistoryCharts refreshKey={deployRefreshKey} />
               </div>
             </div>

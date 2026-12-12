@@ -211,16 +211,16 @@ export function TopHeader({
             <span className="font-hud-display text-sm font-bold tracking-[0.2em] text-cyan-100 hud-glow-cyan">
               HUD
             </span>
-            <span className="font-hud-mono rounded-sm border border-cyan-400/35 bg-cyan-500/10 px-1.5 py-0.5 text-[9px] tracking-widest text-cyan-300">
+            <span className="font-hud-mono shrink-0 whitespace-nowrap rounded-sm border border-cyan-400/35 bg-cyan-500/10 px-1.5 py-0.5 text-[9px] tracking-widest text-cyan-300">
               MK-IV
             </span>
             {kioskActive && (
-              <span className="font-hud-mono rounded-sm border border-amber-400/40 bg-amber-500/10 px-1.5 py-0.5 text-[9px] text-amber-200">
+              <span className="font-hud-mono shrink-0 whitespace-nowrap rounded-sm border border-amber-400/40 bg-amber-500/10 px-1.5 py-0.5 text-[9px] text-amber-200">
                 KIOSK
               </span>
             )}
-            <span className="hidden font-hud-mono text-[10px] tracking-[0.18em] text-cyan-400/75 uppercase 2xl:inline">
-              TABLETRX LABS · TABWYN COMMAND
+            <span className="hidden font-hud-mono whitespace-nowrap text-[10px] tracking-[0.14em] text-cyan-400/75 uppercase min-[1600px]:inline">
+              TABLETRX · TABWYN
             </span>
           </div>
           <div className="font-hud-mono mt-0.5 flex items-center gap-2 text-[10px] text-slate-400">
@@ -253,9 +253,9 @@ export function TopHeader({
         ))}
       </nav>
 
-      <div className="flex items-center gap-2 font-hud-mono text-[11px]">
+      <div className="flex shrink-0 items-center gap-1.5 font-hud-mono text-[11px]">
         <div
-          className={`hidden items-center gap-1.5 rounded-sm border px-2 py-1 text-[10px] tracking-wider uppercase xl:flex ${
+          className={`hidden items-center gap-1 whitespace-nowrap rounded-sm border px-1.5 py-1 text-[9px] tracking-wider uppercase xl:flex ${
             storageMode === 'upstash'
               ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-300'
               : 'border-amber-400/40 bg-amber-500/10 text-amber-200'
@@ -266,19 +266,19 @@ export function TopHeader({
               : 'In-memory fallback — set KV_REST_API_URL + KV_REST_API_TOKEN for Redis'
           }
         >
-          <Database className="h-3.5 w-3.5" />
-          <span>STORE: {storeLabel}</span>
+          <Database className="h-3 w-3 shrink-0" />
+          <span>{storeLabel}</span>
         </div>
 
         <div
-          className={`hidden items-center gap-1.5 rounded-sm border px-2 py-1 text-[10px] tracking-wider uppercase 2xl:flex ${
+          className={`hidden items-center gap-1 whitespace-nowrap rounded-sm border px-1.5 py-1 text-[9px] tracking-wider uppercase min-[1700px]:flex ${
             authMode === 'authenticated'
               ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-300'
               : 'border-amber-400/40 bg-amber-500/10 text-amber-200'
           }`}
         >
-          <ShieldCheck className="h-3.5 w-3.5" />
-          <span>{authMode === 'authenticated' ? 'TOKEN LIVE' : 'PUBLIC API'}</span>
+          <ShieldCheck className="h-3 w-3 shrink-0" />
+          <span>{authMode === 'authenticated' ? 'TOKEN' : 'PUBLIC'}</span>
         </div>
 
         <div
