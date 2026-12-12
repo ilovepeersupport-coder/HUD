@@ -10,6 +10,8 @@ export type JarvisCommandStatus =
 
 export type JarvisCallbackStatus = 'received' | 'answered' | 'handed_off' | 'error';
 
+export type JarvisMissionStatus = 'queued' | 'working' | 'done' | 'failed';
+
 export interface JarvisStatusEvent {
   status: JarvisCommandStatus;
   message: string | null;
@@ -26,10 +28,21 @@ export interface JarvisCommandRecord {
   updatedAt: string;
   timeline: JarvisStatusEvent[];
   local: boolean;
+  missionTitle?: string | null;
+  missionStatus?: JarvisMissionStatus | null;
+  link?: string | null;
+  progress?: number | null;
+  /** Canonical crew bot name (e.g. "X Bot") when the command was routed to a bot */
+  targetBot?: string | null;
+  /** Message body after stripping the bot address */
+  botMessage?: string | null;
+  /** Bot that authored the latest callback reply */
+  bot?: string | null;
 }
 
 export interface JarvisCommandsResponse {
   commands: JarvisCommandRecord[];
+  missions: JarvisCommandRecord[];
   storage: 'upstash' | 'ephemeral';
   webhookConfigured: boolean;
   syncedAt: string;

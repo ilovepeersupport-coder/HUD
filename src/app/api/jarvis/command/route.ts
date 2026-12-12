@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { parseBotAddress, getBotByName, DEFAULT_TARGET_BOT } from '@/lib/bots';
 import { getServerSession } from '@/lib/auth/server';
 import {
   createJarvisCommand,
@@ -18,7 +19,15 @@ export async function POST(request: Request) {
   }
 
   const body = (await request.json().catch(() => null)) as
-    | { command?: unknown; source?: unknown; local?: unknown; message?: unknown; status?: unknown }
+    | {
+        command?: unknown;
+        source?: unknown;
+        local?: unknown;
+        message?: unknown;
+        status?: unknown;
+        targetBot?: unknown;
+        botMessage?: unknown;
+      }
     | null;
 
   const command = typeof body?.command === 'string' ? body.command.trim() : '';
@@ -64,6 +73,23 @@ export async function POST(request: Request) {
     );
   }
 
+  // Explicit target from compose UI, else parse "ask X Bot to…" / "EHR Bot, …"
+  const explicitBot =
+    typeof body?.targetBot === 'string' ? getBotByName(body.targetBot) : null;
+  const addressed = explicitBot
+    ? {
+        bot: explicitBot,
+        botMessage:
+          typeof body?.botMessage === 'string' && body.botMessage.trim()
+            ? body.botMessage.trim()
+            : command,
+        matchedAs: explicitBot.name,
+      }
+    : parseBotAddress(command);
+
+  const targetBot = addressed?.bot.name ?? null;
+  const botMessage = addressed?.botMessage ?? null;
+
   const webhookConfigured = isJarvisWebhookConfigured();
   if (!webhookConfigured) {
     const record = await createJarvisCommand({
@@ -71,6 +97,8 @@ export async function POST(request: Request) {
       source,
       status: 'error',
       message: 'WEBHOOK NOT CONFIGURED // set JARVIS_WEBHOOK_URL and JARVIS_WEBHOOK_SECRET',
+      targetBot,
+      botMessage,
     });
 
     const payload: JarvisCommandSubmitResponse = {
@@ -89,15 +117,37 @@ export async function POST(request: Request) {
     source,
     status: 'sent',
     message: null,
+    targetBot,
+    botMessage,
   });
 
-  const forward = await forwardJarvisWebhook({
+  const webhookBody: {
+    commandId: string;
+    command: string;
+    source: 'voice' | 'text';
+    timestamp: string;
+    origin: 'hud';
+    targetBot?: string;
+    botMessage?: string;
+  } = {
     commandId: record.commandId,
     command: record.command,
     source,
     timestamp: record.createdAt,
     origin: 'hud',
-  });
+  };
+
+  // Only attach bot routing fields when a crew bot was addressed (HUD Bot is default / omitted)
+  if (targetBot && targetBot !== DEFAULT_TARGET_BOT) {
+    webhookBody.targetBot = targetBot;
+    webhookBody.botMessage = botMessage || command;
+  } else if (targetBot === DEFAULT_TARGET_BOT && botMessage) {
+    // Explicit HUD Bot compose still includes fields for the builder agent
+    webhookBody.targetBot = DEFAULT_TARGET_BOT;
+    webhookBody.botMessage = botMessage;
+  }
+
+  const forward = await forwardJarvisWebhook(webhookBody);
 
   if (!forward.ok) {
     const failed = await updateJarvisCommandStatus({

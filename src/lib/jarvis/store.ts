@@ -1,18 +1,24 @@
 import 'server-only';
-import { Redis } from '@upstash/redis';
+import {
+  getHudRedis,
+  getHudStorageMode,
+  STORE_LIST_CAP,
+  STORE_TTL_SECONDS,
+  type StorageMode,
+} from '@/lib/hud/redis';
 import type {
   JarvisCallbackStatus,
   JarvisCommandRecord,
   JarvisCommandSource,
   JarvisCommandStatus,
+  JarvisMissionStatus,
   JarvisStatusEvent,
 } from './types';
 
-const COMMAND_TTL_SECONDS = 60 * 60 * 24; // 24 hours
 const INDEX_KEY = 'hud:jarvis:commands';
-const MAX_COMMANDS = 40;
+const MAX_COMMANDS = STORE_LIST_CAP;
 
-type StorageMode = 'upstash' | 'ephemeral';
+export type { StorageMode };
 
 interface MemoryStore {
   byId: Map<string, JarvisCommandRecord>;
@@ -37,34 +43,12 @@ function commandKey(commandId: string): string {
   return `hud:jarvis:command:${commandId}`;
 }
 
-function getUpstashEnv(): { url: string; token: string } | null {
-  const url =
-    process.env.KV_REST_API_URL?.trim() ||
-    process.env.UPSTASH_REDIS_REST_URL?.trim() ||
-    '';
-  const token =
-    process.env.KV_REST_API_TOKEN?.trim() ||
-    process.env.UPSTASH_REDIS_REST_TOKEN?.trim() ||
-    '';
-  if (!url || !token) return null;
-  return { url, token };
-}
-
-let redisClient: Redis | null | undefined;
-
-function getRedis(): Redis | null {
-  if (redisClient !== undefined) return redisClient;
-  const env = getUpstashEnv();
-  if (!env) {
-    redisClient = null;
-    return null;
-  }
-  redisClient = new Redis({ url: env.url, token: env.token });
-  return redisClient;
+function getRedis() {
+  return getHudRedis();
 }
 
 export function getJarvisStorageMode(): StorageMode {
-  return getRedis() ? 'upstash' : 'ephemeral';
+  return getHudStorageMode();
 }
 
 export function isJarvisWebhookConfigured(): boolean {
@@ -81,12 +65,12 @@ function trimIndex(order: string[]): string[] {
 async function saveCommand(record: JarvisCommandRecord): Promise<void> {
   const redis = getRedis();
   if (redis) {
-    await redis.set(commandKey(record.commandId), record, { ex: COMMAND_TTL_SECONDS });
+    await redis.set(commandKey(record.commandId), record, { ex: STORE_TTL_SECONDS });
     // Keep newest-first index
     await redis.lrem(INDEX_KEY, 0, record.commandId);
     await redis.lpush(INDEX_KEY, record.commandId);
     await redis.ltrim(INDEX_KEY, 0, MAX_COMMANDS - 1);
-    await redis.expire(INDEX_KEY, COMMAND_TTL_SECONDS);
+    await redis.expire(INDEX_KEY, STORE_TTL_SECONDS);
     return;
   }
 
@@ -107,6 +91,11 @@ export async function createJarvisCommand(params: {
   local?: boolean;
   status?: JarvisCommandStatus;
   message?: string | null;
+  targetBot?: string | null;
+  botMessage?: string | null;
+  bot?: string | null;
+  missionTitle?: string | null;
+  missionStatus?: JarvisMissionStatus | null;
 }): Promise<JarvisCommandRecord> {
   const now = new Date().toISOString();
   const status = params.status ?? (params.local ? 'local' : 'sent');
@@ -119,6 +108,15 @@ export async function createJarvisCommand(params: {
     },
   ];
 
+  const targetBot = params.targetBot?.trim() || null;
+  const botMessage = params.botMessage?.trim() || null;
+  const missionStatus =
+    params.missionStatus ??
+    (targetBot && !params.local ? ('queued' as JarvisMissionStatus) : null);
+  const missionTitle =
+    params.missionTitle?.trim() ||
+    (targetBot ? `${targetBot}: ${botMessage || params.command.trim()}`.slice(0, 120) : null);
+
   const record: JarvisCommandRecord = {
     commandId: crypto.randomUUID(),
     command: params.command.trim(),
@@ -129,6 +127,12 @@ export async function createJarvisCommand(params: {
     updatedAt: now,
     timeline,
     local: Boolean(params.local),
+    targetBot,
+    botMessage,
+    bot: params.bot?.trim() || targetBot,
+    missionTitle,
+    missionStatus,
+    progress: targetBot && !params.local ? 0 : null,
   };
 
   await saveCommand(record);
@@ -168,6 +172,11 @@ export async function updateJarvisCommandStatus(params: {
   commandId: string;
   status: JarvisCallbackStatus;
   message?: string | null;
+  missionTitle?: string | null;
+  missionStatus?: JarvisMissionStatus | null;
+  link?: string | null;
+  progress?: number | null;
+  bot?: string | null;
 }): Promise<JarvisCommandRecord | null> {
   const existing = await getJarvisCommand(params.commandId);
   if (!existing) return null;
@@ -177,6 +186,31 @@ export async function updateJarvisCommandStatus(params: {
     typeof params.message === 'string' && params.message.trim().length > 0
       ? params.message.trim()
       : existing.message;
+
+  const progress =
+    typeof params.progress === 'number' && Number.isFinite(params.progress)
+      ? Math.max(0, Math.min(100, Math.round(params.progress)))
+      : (existing.progress ?? null);
+
+  // Auto-advance mission status from callback when not explicitly provided
+  let missionStatus = params.missionStatus ?? existing.missionStatus ?? null;
+  if (params.missionStatus == null) {
+    if (params.status === 'received') missionStatus = 'working';
+    else if (params.status === 'answered' || params.status === 'handed_off') missionStatus = 'done';
+    else if (params.status === 'error') missionStatus = 'failed';
+  }
+
+  const autoProgress =
+    progress ??
+    (missionStatus === 'queued'
+      ? 5
+      : missionStatus === 'working'
+        ? 55
+        : missionStatus === 'done'
+          ? 100
+          : missionStatus === 'failed'
+            ? existing.progress ?? 100
+            : existing.progress ?? null);
 
   const updated: JarvisCommandRecord = {
     ...existing,
@@ -191,11 +225,36 @@ export async function updateJarvisCommandStatus(params: {
         at: now,
       },
     ],
+    missionTitle:
+      typeof params.missionTitle === 'string'
+        ? params.missionTitle.trim()
+        : (existing.missionTitle ?? null),
+    missionStatus,
+    link:
+      typeof params.link === 'string'
+        ? params.link.trim()
+        : params.link === null
+          ? null
+          : (existing.link ?? null),
+    progress: autoProgress,
+    bot:
+      typeof params.bot === 'string' && params.bot.trim()
+        ? params.bot.trim()
+        : (existing.bot ?? existing.targetBot ?? null),
   };
 
   await saveCommand(updated);
   return updated;
 }
+
+export async function listJarvisMissions(limit = 20): Promise<JarvisCommandRecord[]> {
+  const commands = await listJarvisCommands(MAX_COMMANDS);
+  return commands
+    .filter((cmd) => Boolean(cmd.missionTitle || cmd.missionStatus || cmd.targetBot || cmd.bot))
+    .slice(0, limit);
+}
+
+export { getHudRedis } from '@/lib/hud/redis';
 
 const encoder = new TextEncoder();
 
@@ -233,6 +292,8 @@ export async function forwardJarvisWebhook(payload: {
   source: 'voice' | 'text';
   timestamp: string;
   origin: 'hud';
+  targetBot?: string;
+  botMessage?: string;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
   const url = process.env.JARVIS_WEBHOOK_URL?.trim();
   const secret = process.env.JARVIS_WEBHOOK_SECRET?.trim();

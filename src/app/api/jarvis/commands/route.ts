@@ -4,6 +4,7 @@ import {
   getJarvisStorageMode,
   isJarvisWebhookConfigured,
   listJarvisCommands,
+  listJarvisMissions,
 } from '@/lib/jarvis/store';
 import type { JarvisCommandsResponse } from '@/lib/jarvis/types';
 
@@ -15,9 +16,14 @@ export async function GET() {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const commands = await listJarvisCommands(25);
+  const [commands, missions] = await Promise.all([
+    listJarvisCommands(25),
+    listJarvisMissions(20),
+  ]);
+
   const payload: JarvisCommandsResponse = {
     commands,
+    missions,
     storage: getJarvisStorageMode(),
     webhookConfigured: isJarvisWebhookConfigured(),
     syncedAt: new Date().toISOString(),
