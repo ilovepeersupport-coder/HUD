@@ -41,6 +41,8 @@ interface DeploymentsPanelProps {
   refreshKey: number;
   forceRefresh: boolean;
   onHealthChange?: (health: DeployHealthSummary) => void;
+  /** Override root sizing — Full wall passes fill width; rail views keep max 320px. */
+  className?: string;
 }
 
 type LatencyHistory = Record<string, number[]>;
@@ -613,6 +615,7 @@ export function DeploymentsPanel({
   refreshKey,
   forceRefresh,
   onHealthChange,
+  className,
 }: DeploymentsPanelProps) {
   const [data, setData] = useState<DeploymentsOverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -669,7 +672,12 @@ export function DeploymentsPanel({
   );
 
   return (
-    <aside className="hidden h-full w-[320px] shrink-0 flex-col gap-3 overflow-hidden xl:flex">
+    <aside
+      className={
+        className ??
+        'hidden h-full w-full max-w-[320px] min-w-0 shrink-0 flex-col gap-3 overflow-hidden xl:flex'
+      }
+    >
       {/* Quick-launch 3D Holographic Orbital Radar Preview */}
       <button
         type="button"

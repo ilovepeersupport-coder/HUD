@@ -63,11 +63,11 @@ export function FullCommandWall({
     <div
       className={`grid min-h-0 flex-1 gap-2 overflow-hidden ${
         tv
-          ? 'grid-cols-1 xl:grid-cols-[220px_minmax(0,1.4fr)_300px_340px]'
-          : 'grid-cols-1 md:grid-cols-[200px_minmax(0,1fr)] xl:grid-cols-[200px_minmax(0,1.35fr)_280px_300px] 2xl:grid-cols-[220px_minmax(0,1.4fr)_300px_320px]'
+          ? 'grid-cols-1 xl:grid-cols-[240px_minmax(0,1.4fr)_300px_340px]'
+          : 'grid-cols-1 md:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1.35fr)_280px_300px] 2xl:grid-cols-[240px_minmax(0,1.4fr)_300px_320px]'
       }`}
     >
-      {/* Col 1 — repos */}
+      {/* Col 1 — repos (w-full child; never fixed 300px into a narrower track) */}
       <div className="hidden min-h-0 overflow-hidden md:block">
         <RepoListSidebar
           repos={repos}
@@ -133,6 +133,7 @@ export function FullCommandWall({
             refreshKey={deployRefreshKey}
             forceRefresh={deployForceRefresh}
             onHealthChange={onHealthChange}
+            className="flex h-full w-full min-w-0 flex-col gap-3 overflow-hidden"
           />
         </div>
         <div className="min-h-0 overflow-hidden">

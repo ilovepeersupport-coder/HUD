@@ -61,7 +61,7 @@ export function RepoListSidebar({
   }, [repos, query, sortKey]);
 
   return (
-    <aside className="hud-panel hud-corners flex h-full w-[300px] shrink-0 flex-col overflow-hidden rounded-sm">
+    <aside className="hud-panel hud-corners flex h-full w-full min-w-0 shrink-0 flex-col overflow-hidden rounded-sm">
       {/* Header */}
       <div className="border-b border-cyan-500/20 px-3.5 py-3">
         <div className="flex items-center justify-between">
