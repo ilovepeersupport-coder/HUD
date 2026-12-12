@@ -36,7 +36,7 @@ export interface FullCommandWallProps {
 
 /**
  * Dense Stark-style command wall — every panel visible at once.
- * Designed to fill 1080p / 4K without tabbed zones.
+ * Grid rows/cols keep inspector and constellation from overlapping.
  */
 export function FullCommandWall({
   repos,
@@ -68,7 +68,7 @@ export function FullCommandWall({
       }`}
     >
       {/* Col 1 — repos */}
-      <div className="hidden min-h-0 md:flex md:flex-col">
+      <div className="hidden min-h-0 overflow-hidden md:block">
         <RepoListSidebar
           repos={repos}
           selectedFullName={selectedRepo?.fullName ?? null}
@@ -77,9 +77,9 @@ export function FullCommandWall({
         />
       </div>
 
-      {/* Col 2 — inspector + mini constellation */}
-      <div className="flex min-h-0 min-w-0 flex-col gap-2 overflow-hidden">
-        <div className="min-h-0 flex-[1.35]">
+      {/* Col 2 — inspector (top) + mini constellation (bottom), no overlap */}
+      <div className="grid min-h-0 min-w-0 grid-rows-[minmax(0,1fr)_minmax(0,160px)] gap-2 overflow-hidden xl:grid-rows-[minmax(0,1fr)_minmax(0,180px)] 2xl:grid-rows-[minmax(0,1fr)_minmax(0,220px)]">
+        <div className="min-h-0 overflow-hidden">
           <RepoInspector
             selectedRepo={selectedRepo}
             details={activeDetails}
@@ -88,7 +88,7 @@ export function FullCommandWall({
             onFocusIn3D={onFocusIn3D}
           />
         </div>
-        <div className="hidden min-h-[160px] flex-[0.85] xl:block 2xl:min-h-[200px]">
+        <div className="hidden min-h-0 overflow-hidden xl:block">
           <MiniMapPanel
             repos={repos}
             selectedRepo={selectedRepo}
@@ -102,11 +102,11 @@ export function FullCommandWall({
       </div>
 
       {/* Col 3 — missions / bots / history */}
-      <div className="hidden min-h-0 flex-col gap-2 overflow-hidden xl:flex">
-        <div className="min-h-0 basis-[28%] shrink-0 grow-0">
+      <div className="hidden min-h-0 grid-rows-[minmax(0,22%)_minmax(0,1fr)_112px] grid-cols-1 gap-2 overflow-hidden xl:grid">
+        <div className="min-h-0 overflow-hidden">
           <MissionsPanel missions={jarvisMissions} />
         </div>
-        <div className="min-h-0 flex-1">
+        <div className="min-h-0 overflow-hidden">
           <BotsPanel
             missions={jarvisMissions}
             commands={jarvisCommands}
@@ -116,17 +116,17 @@ export function FullCommandWall({
             onFocusBotConsumed={onFocusBotConsumed}
           />
         </div>
-        <div className="h-[112px] shrink-0 2xl:h-[128px]">
+        <div className="min-h-0 overflow-hidden">
           <HistoryCharts refreshKey={deployRefreshKey} />
         </div>
       </div>
 
       {/* Col 4 — insights / deploys / timeline */}
-      <div className="hidden min-h-0 flex-col gap-2 overflow-hidden xl:flex">
-        <div className="min-h-0 basis-[30%] shrink-0 grow-0 overflow-hidden">
+      <div className="hidden min-h-0 grid-rows-[minmax(0,28%)_minmax(0,1fr)_minmax(0,1fr)] grid-cols-1 gap-2 overflow-hidden xl:grid">
+        <div className="min-h-0 overflow-hidden">
           <RepoInsightsPanel repo={selectedRepo} />
         </div>
-        <div className="min-h-0 flex-[1.1] overflow-hidden">
+        <div className="min-h-0 overflow-hidden">
           <DeploymentsPanel
             repos={repos}
             onOpen3DMap={onOpen3DMap}
@@ -135,7 +135,7 @@ export function FullCommandWall({
             onHealthChange={onHealthChange}
           />
         </div>
-        <div className="min-h-0 flex-1 overflow-hidden">
+        <div className="min-h-0 overflow-hidden">
           <TimelineView compact refreshKey={deployRefreshKey} />
         </div>
       </div>

@@ -74,7 +74,7 @@ export function RepoInspector({
   const checks = details?.ci.checks ?? [];
 
   return (
-    <section className="flex h-full min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+    <section className="flex h-full min-h-0 w-full flex-col gap-2 overflow-hidden">
       {/* Selected Repo Command Header */}
       <div className="hud-panel hud-corners shrink-0 rounded-sm p-4">
         <div className="flex flex-wrap items-start justify-between gap-4">

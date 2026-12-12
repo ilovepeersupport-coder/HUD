@@ -26,8 +26,28 @@ let enabled = true;
 let masterVolume = 0.45;
 let unlocked = false;
 let lastHoverAt = 0;
-let klaxonTimer: number | null = null;
 let reducedMotionQuiet = false;
+
+/** Test / Playwright instrumentation — never plays audio by itself. */
+const sfxCallLog: SfxKind[] = [];
+let sfxLogging = false;
+
+export function __enableSfxCallLog(enabled = true): void {
+  sfxLogging = enabled;
+  if (enabled) sfxCallLog.length = 0;
+}
+
+export function __getSfxCallLog(): readonly SfxKind[] {
+  return sfxCallLog;
+}
+
+export function __resetSfxCallLog(): void {
+  sfxCallLog.length = 0;
+}
+
+export function __setSfxUnlockedForTests(next: boolean): void {
+  unlocked = next;
+}
 
 function now(): number {
   return ctx?.currentTime ?? 0;
@@ -181,6 +201,7 @@ export function setReducedMotionQuiet(quiet: boolean): void {
 }
 
 export function playSfx(kind: SfxKind): void {
+  if (sfxLogging) sfxCallLog.push(kind);
   if (!unlocked) return;
   const audio = ensureContext();
   if (!audio || effectiveVolume() <= 0) return;
@@ -245,7 +266,7 @@ export function playSfx(kind: SfxKind): void {
       break;
     }
     case 'alertKlaxon':
-      // Single pulse; looping handled by startAlertKlaxon
+      // Single pulse only — never loop on a timer (ambient must stay silent)
       tone(440, 0.12, 'square', 0.06);
       tone(330, 0.14, 'square', 0.05);
       break;
@@ -254,20 +275,18 @@ export function playSfx(kind: SfxKind): void {
   }
 }
 
+/**
+ * Play a one-shot red-alert cue. Loops were removed: a persistent critical
+ * alert must not beep every ~1s in the background.
+ */
 export function startAlertKlaxon(): void {
-  stopAlertKlaxon();
   if (!unlocked || !enabled) return;
   playSfx('alertKlaxon');
-  klaxonTimer = window.setInterval(() => {
-    playSfx('alertKlaxon');
-  }, 900);
 }
 
+/** @deprecated No-op kept for call-site compatibility; looping klaxon is gone. */
 export function stopAlertKlaxon(): void {
-  if (klaxonTimer != null) {
-    window.clearInterval(klaxonTimer);
-    klaxonTimer = null;
-  }
+  // intentionally empty
 }
 
 function isInteractiveTarget(target: EventTarget | null): HTMLElement | null {
@@ -280,6 +299,12 @@ function isInteractiveTarget(target: EventTarget | null): HTMLElement | null {
 export function installSfxGestureUnlock(): () => void {
   if (typeof window === 'undefined') return () => undefined;
   loadSfxPrefs();
+  // Expose instrumentation for Playwright silent-idle checks (no secrets).
+  (window as unknown as { __hudSfx?: unknown }).__hudSfx = {
+    enableLog: __enableSfxCallLog,
+    getLog: __getSfxCallLog,
+    resetLog: __resetSfxCallLog,
+  };
   const unlock = () => unlockSfx();
   window.addEventListener('pointerdown', unlock, { once: true });
   window.addEventListener('keydown', unlock, { once: true });

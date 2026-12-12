@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Bell, Check, Siren, X } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
+import { claimAlertAnnouncement } from '@/lib/hud/alert-announce';
 import { formatRelativeTime } from '@/lib/format';
 import type { AlertsResponse, HudAlert } from '@/lib/hud/types';
 import { speakJarvis } from '@/hooks/useSpeechRecognition';
-import { startAlertKlaxon, stopAlertKlaxon } from '@/lib/sfx';
+import { startAlertKlaxon } from '@/lib/sfx';
 
 interface AlertsSystemProps {
   muted: boolean;
@@ -27,8 +28,6 @@ export function AlertsSystem({
   onActiveCountChange,
 }: AlertsSystemProps) {
   const [data, setData] = useState<AlertsResponse | null>(null);
-  const announcedRef = useRef<Set<string>>(new Set());
-  const recoveredRef = useRef<Set<string>>(new Set());
   const containerRef = useRef<HTMLElement | null>(null);
   const closeDrawer = useCallback(() => onOpenChange(false), [onOpenChange]);
   useFocusTrap(open, containerRef, closeDrawer);
@@ -48,16 +47,16 @@ export function AlertsSystem({
         onActiveCountChange?.(payload.activeCount);
 
         for (const alert of payload.alerts) {
-          if (alert.active && !alert.acknowledged) {
-            const key = `a:${alert.entityKey}:${alert.createdAt}`;
-            if (!announcedRef.current.has(key)) {
-              announcedRef.current.add(key);
+          // Only announce genuine NEW red alerts (active + unacked).
+          // Dedupe by entityKey in sessionStorage — survives remounts and
+          // ephemeral server createdAt churn.
+          if (alert.active && !alert.acknowledged && alert.severity === 'critical') {
+            if (claimAlertAnnouncement(alert.entityKey, 'active')) {
               speakJarvis(alert.spoken, muted);
+              startAlertKlaxon(); // one-shot only
             }
           } else if (!alert.active && alert.recoveredAt) {
-            const key = `r:${alert.entityKey}:${alert.recoveredAt}`;
-            if (!recoveredRef.current.has(key)) {
-              recoveredRef.current.add(key);
+            if (claimAlertAnnouncement(alert.entityKey, 'recovered')) {
               speakJarvis(`${alert.title.replace(/^Alert:\s*/i, '')} has recovered.`, muted);
             }
           }
@@ -77,15 +76,6 @@ export function AlertsSystem({
     [data],
   );
   const hasCritical = active.some((a) => a.severity === 'critical');
-
-  useEffect(() => {
-    if (hasCritical && active.length > 0) {
-      startAlertKlaxon();
-      return () => stopAlertKlaxon();
-    }
-    stopAlertKlaxon();
-    return undefined;
-  }, [active.length, hasCritical]);
 
   async function acknowledge(alert: HudAlert) {
     await fetch('/api/alerts', {

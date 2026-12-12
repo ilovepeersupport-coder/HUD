@@ -50,18 +50,21 @@ export function useJarvisCommands({
       setWebhookConfigured(payload.webhookConfigured);
 
       for (const cmd of payload.commands) {
+        // Local replies were already spoken at submit time — never re-SFX on poll.
+        if (cmd.status === 'local') continue;
         const speakable =
-          (cmd.status === 'answered' || cmd.status === 'handed_off' || cmd.status === 'local') &&
-          Boolean(cmd.message);
+          (cmd.status === 'answered' || cmd.status === 'handed_off' || cmd.status === 'error') &&
+          Boolean(cmd.message || cmd.status === 'error');
         if (!speakable) continue;
-        const key = `${cmd.commandId}:${cmd.status}:${cmd.updatedAt}`;
+        const key = `${cmd.commandId}:${cmd.status}`;
         if (spokenIdsRef.current.has(key)) continue;
         spokenIdsRef.current.add(key);
-        if (!cmd.message) continue;
-        const botName = cmd.bot || cmd.targetBot;
-        const spoken =
-          botName && cmd.status !== 'local' ? `${botName} says: ${cmd.message}` : cmd.message;
-        speakJarvis(spoken, muted);
+        if (cmd.message) {
+          const botName = cmd.bot || cmd.targetBot;
+          const spoken =
+            botName && cmd.status !== 'error' ? `${botName} says: ${cmd.message}` : cmd.message;
+          speakJarvis(spoken, muted);
+        }
         if (cmd.status === 'answered' || cmd.status === 'handed_off') playSfx('success');
         else if (cmd.status === 'error') playSfx('error');
       }
