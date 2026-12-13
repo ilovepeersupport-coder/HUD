@@ -10,12 +10,12 @@ interface BootSequenceProps {
 }
 
 const BOOT_STEPS = [
-  { at: 0, code: 'SYS-01', text: 'STARK-OS KERNEL v4.2 // TABLETRX LABS COMMAND CORE' },
+  { at: 0, code: 'SYS-01', text: 'J.A.R.V.I.S. CORE V4.2 // TABLETRX LABS' },
   { at: 18, code: 'SEC-02', text: `OPERATOR VERIFIED: ${OPERATOR_DISPLAY_NAME.toUpperCase()} (@${ALLOWED_GITHUB_USERNAME})` },
-  { at: 36, code: 'NET-03', text: 'ENCRYPTED SESSION ACTIVE // SERVER-SIDE GITHUB UPLINK ENGAGED' },
-  { at: 58, code: 'GFX-04', text: 'WEBGL2 HOLOGRAPHIC PROJECTION MATRIX CALIBRATED (60HZ)' },
-  { at: 78, code: 'EHR-05', text: 'TABWYN CLINICAL FLEET TELEMETRY & DEPLOYMENT SLOTS ARMED' },
-  { at: 94, code: 'HUD-06', text: 'ALL SYSTEMS NOMINAL // WELCOME BACK, JEFFREY' },
+  { at: 36, code: 'NET-03', text: 'LOADING REPOSITORY FLEET' },
+  { at: 58, code: 'GFX-04', text: 'MAPPING PROJECT CONSTELLATION' },
+  { at: 78, code: 'OPS-05', text: 'PREPARING DEPLOYMENT TELEMETRY' },
+  { at: 94, code: 'HUD-06', text: `WELCOME BACK, ${OPERATOR_DISPLAY_NAME.split(' ')[0].toUpperCase()}` },
 ];
 
 export function BootSequence({ onComplete, reducedMotion }: BootSequenceProps) {
@@ -86,8 +86,8 @@ export function BootSequence({ onComplete, reducedMotion }: BootSequenceProps) {
       <div className="pointer-events-none absolute right-6 bottom-6 h-12 w-12 border-r-2 border-b-2 border-cyan-400/60" />
 
       {/* Top corner telemetry */}
-      <div className="pointer-events-none absolute top-8 left-10 font-hud-mono text-[11px] tracking-[0.22em] text-cyan-400/80 uppercase">
-        TABLETRX LABS // HUD MARK I
+      <div className="pointer-events-none absolute top-8 left-10 hidden font-hud-mono text-[11px] tracking-[0.22em] text-cyan-400/80 uppercase sm:block">
+        TABLETRX LABS // HUD MK-IV
       </div>
       <div className="pointer-events-none absolute top-8 right-10 font-hud-mono text-[11px] tracking-[0.22em] text-cyan-400/80 uppercase">
         INIT SEQ · {String(progress).padStart(3, '0')}%
@@ -95,7 +95,7 @@ export function BootSequence({ onComplete, reducedMotion }: BootSequenceProps) {
 
       {/* Central Arc Reactor Reticle */}
       <div className="relative flex flex-col items-center">
-        <div className="relative flex h-64 w-64 items-center justify-center">
+        <div className="relative flex size-[min(32dvh,280px)] items-center justify-center bg-[url(/orbit.webp)] bg-[length:120%] bg-center bg-no-repeat">
           <svg viewBox="0 0 260 260" className="h-full w-full">
             {/* Outer segmented ring */}
             <circle
@@ -157,7 +157,7 @@ export function BootSequence({ onComplete, reducedMotion }: BootSequenceProps) {
             <line x1="232" y1="130" x2="252" y2="130" stroke="#00e5ff" strokeWidth="1.5" />
           </svg>
 
-          <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+          <div className="absolute inset-[23%] flex flex-col items-center justify-center rounded-full bg-[#020812]/85 text-center">
             <span className="font-hud-display text-3xl font-bold tracking-[0.22em] text-cyan-100 hud-glow-cyan">
               HUD
             </span>
@@ -170,8 +170,8 @@ export function BootSequence({ onComplete, reducedMotion }: BootSequenceProps) {
         {/* Title & progress bar */}
         <div className="mt-6 w-full max-w-2xl">
           <div className="mb-2 flex items-center justify-between font-hud-mono text-[11px] tracking-[0.2em] text-cyan-300/90 uppercase">
-            <span>INITIALIZING HOLOGRAPHIC COMMAND ENVIRONMENT</span>
-            <span>TABWYN // TABLETRX LABS</span>
+            <span>INITIALIZING COMMAND CENTER</span>
+            <span className="hidden sm:block">TABWYN // TABLETRX LABS</span>
           </div>
           <div className="h-1.5 w-full overflow-hidden rounded-full border border-cyan-400/35 bg-cyan-950/60">
             <div
@@ -181,7 +181,7 @@ export function BootSequence({ onComplete, reducedMotion }: BootSequenceProps) {
           </div>
 
           {/* Live diagnostic log */}
-          <div className="hud-panel mt-5 rounded-sm p-4 font-hud-mono text-xs">
+          <div className="hud-panel mt-5 rounded-sm p-4 font-hud-mono text-xs max-[540px]:text-[10px] [@media(max-height:600px)]:hidden">
             <div className="space-y-2">
               {BOOT_STEPS.map((step) => {
                 const visible = progress >= step.at;

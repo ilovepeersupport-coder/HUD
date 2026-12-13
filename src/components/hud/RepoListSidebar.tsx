@@ -77,7 +77,7 @@ export function RepoListSidebar({
         </div>
 
         {/* Fleet CI telemetry strip */}
-        <div className="mt-2.5 grid grid-cols-3 gap-1.5 font-hud-mono text-[10px]">
+        <div className="mt-3 grid grid-cols-3 gap-1.5 font-hud-mono text-[10px]">
           <div className="flex items-center justify-between rounded-sm border border-emerald-500/25 bg-emerald-950/20 px-2 py-1">
             <span className="text-emerald-400/80">PASS</span>
             <span className="font-semibold text-emerald-300">{counts.pass}</span>
@@ -94,15 +94,15 @@ export function RepoListSidebar({
 
         {/* Search & sort */}
         <div className="mt-2.5 flex items-center gap-1.5">
-          <div className="relative flex-1">
+          <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-cyan-500/70" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Filter repos..."
+              placeholder="Filter repos"
               aria-label="Filter repositories"
-              className="font-hud-mono w-full rounded-sm border border-cyan-500/25 bg-[#020a15]/85 py-1.5 pr-2 pl-8 text-xs text-cyan-100 placeholder-cyan-700 outline-none focus:border-cyan-400/70"
+              className="w-full rounded-sm border border-slate-700 bg-[#020a15]/85 py-1.5 pr-2 pl-8 text-sm text-cyan-100 placeholder-slate-400 outline-none focus:border-cyan-400/70"
             />
           </div>
           <select
@@ -129,7 +129,7 @@ export function RepoListSidebar({
           ))
         ) : filteredRepos.length === 0 ? (
           <div className="rounded-sm border border-cyan-500/20 bg-cyan-950/20 p-4 text-center font-hud-mono text-xs text-slate-400">
-            No repositories match &ldquo;{query}&rdquo;.
+            {query ? `No repositories match “${query}”.` : 'No repositories available.'}
           </div>
         ) : (
           filteredRepos.map((repo) => {
@@ -142,10 +142,12 @@ export function RepoListSidebar({
                 key={repo.id}
                 type="button"
                 onClick={() => onSelectRepo(repo)}
+                aria-pressed={selected}
+                title={repo.fullName}
                 className={`hud-panel-interactive group relative w-full cursor-pointer rounded-sm border p-3 text-left ${
                   selected
-                    ? 'border-cyan-300/80 bg-cyan-500/15 shadow-[0_0_20px_rgba(0,229,255,0.2),inset_0_0_18px_rgba(0,229,255,0.08)]'
-                    : 'border-cyan-500/20 bg-[#030d1c]/75 hover:bg-[#05152b]/85'
+                    ? 'border-cyan-300/45 bg-cyan-400/10'
+                    : 'border-slate-700/60 bg-[#071323] hover:bg-[#0a2035]'
                 }`}
               >
                 {selected && (
@@ -162,7 +164,7 @@ export function RepoListSidebar({
                         className={`h-2 w-2 shrink-0 rounded-full ${ciMeta.dotClass}`}
                         title={repo.ciSummary}
                       />
-                      <span className="truncate font-hud-mono text-xs font-semibold text-cyan-50 group-hover:text-cyan-200">
+                      <span className="truncate text-sm font-semibold text-white group-hover:text-cyan-200">
                         {repo.name}
                       </span>
                     </div>

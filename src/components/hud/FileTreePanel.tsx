@@ -235,11 +235,12 @@ export function FileTreePanel({
         <div className="flex items-center gap-2">
           <FolderOpen className="h-4 w-4 text-cyan-400" />
           <h3 className="font-hud-display text-[11px] font-semibold tracking-[0.18em] text-cyan-100 uppercase">
-            FILE MATRIX
+            Files
           </h3>
         </div>
-        <span className="font-hud-mono text-[10px] text-cyan-400/80">
-          {fileCount} FILES · {dirCount} DIRS
+        <span className="font-hud-mono truncate text-[10px] text-cyan-400/80"
+          title={`${fileCount} files · ${dirCount} directories`}>
+          {fileCount} files · {dirCount} dirs
         </span>
       </div>
 
@@ -251,7 +252,7 @@ export function FileTreePanel({
             type="text"
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
-            placeholder="Search files in tree..."
+            placeholder="Filter files"
             aria-label="Search repository files"
             className="font-hud-mono w-full rounded-sm border border-cyan-500/25 bg-[#020a15]/85 py-1 pr-2 pl-8 text-xs text-cyan-100 placeholder-cyan-800 outline-none focus:border-cyan-400/60"
           />

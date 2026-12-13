@@ -60,15 +60,8 @@ export function FullCommandWall({
   onFocusBotConsumed,
 }: FullCommandWallProps) {
   return (
-    <div
-      className={`grid min-h-0 flex-1 gap-2 overflow-hidden ${
-        tv
-          ? 'grid-cols-1 xl:grid-cols-[240px_minmax(0,1.4fr)_300px_340px]'
-          : 'grid-cols-1 md:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1.35fr)_280px_300px] 2xl:grid-cols-[240px_minmax(0,1.4fr)_300px_320px]'
-      }`}
-    >
-      {/* Col 1 — repos (w-full child; never fixed 300px into a narrower track) */}
-      <div className="hidden min-h-0 overflow-hidden md:block">
+    <div className="hud-wall hud-scroll">
+      <div className="hud-fleet">
         <RepoListSidebar
           repos={repos}
           selectedFullName={selectedRepo?.fullName ?? null}
@@ -77,9 +70,8 @@ export function FullCommandWall({
         />
       </div>
 
-      {/* Col 2 — inspector (top) + mini constellation (bottom), no overlap */}
-      <div className="grid min-h-0 min-w-0 grid-rows-[minmax(0,1fr)_minmax(0,160px)] gap-2 overflow-hidden xl:grid-rows-[minmax(0,1fr)_minmax(0,180px)] 2xl:grid-rows-[minmax(0,1fr)_minmax(0,220px)]">
-        <div className="min-h-0 overflow-hidden">
+      <div className="hud-core">
+        <div className="min-h-0">
           <RepoInspector
             selectedRepo={selectedRepo}
             details={activeDetails}
@@ -88,21 +80,17 @@ export function FullCommandWall({
             onFocusIn3D={onFocusIn3D}
           />
         </div>
-        <div className="hidden min-h-0 overflow-hidden xl:block">
-          <MiniMapPanel
-            repos={repos}
-            selectedRepo={selectedRepo}
-            details={activeDetails}
-            missions={jarvisMissions}
-            reducedMotion={reducedMotion}
-            onSelectRepo={onSelectRepo}
-            onExpand={onOpen3DMap}
-          />
-        </div>
+        <MiniMapPanel
+          repos={repos}
+          selectedRepo={selectedRepo}
+          reducedMotion={reducedMotion}
+          missions={jarvisMissions}
+          onSelectRepo={onSelectRepo}
+          onExpand={onOpen3DMap}
+        />
       </div>
 
-      {/* Col 3 — missions / bots / history */}
-      <div className="hidden min-h-0 grid-rows-[minmax(0,22%)_minmax(0,1fr)_112px] grid-cols-1 gap-2 overflow-hidden xl:grid">
+      <div className="hud-crew">
         <div className="min-h-0 overflow-hidden">
           <MissionsPanel missions={jarvisMissions} />
         </div>
@@ -121,8 +109,7 @@ export function FullCommandWall({
         </div>
       </div>
 
-      {/* Col 4 — insights / deploys / timeline */}
-      <div className="hidden min-h-0 grid-rows-[minmax(0,28%)_minmax(0,1fr)_minmax(0,1fr)] grid-cols-1 gap-2 overflow-hidden xl:grid">
+      <div className="hud-ops">
         <div className="min-h-0 overflow-hidden">
           <RepoInsightsPanel repo={selectedRepo} />
         </div>
@@ -133,7 +120,7 @@ export function FullCommandWall({
             refreshKey={deployRefreshKey}
             forceRefresh={deployForceRefresh}
             onHealthChange={onHealthChange}
-            className="flex h-full w-full min-w-0 flex-col gap-3 overflow-hidden"
+            compact
           />
         </div>
         <div className="min-h-0 overflow-hidden">

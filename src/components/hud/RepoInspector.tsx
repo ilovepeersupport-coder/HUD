@@ -74,14 +74,14 @@ export function RepoInspector({
   const checks = details?.ci.checks ?? [];
 
   return (
-    <section className="flex h-full min-h-0 w-full flex-col gap-2 overflow-hidden">
+    <section className="hud-inspector hud-scroll flex h-full min-h-0 w-full flex-col gap-3 overflow-y-auto">
       {/* Selected Repo Command Header */}
-      <div className="hud-panel hud-corners shrink-0 rounded-sm p-4">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <span className={`h-2.5 w-2.5 rounded-full ${ciMeta.dotClass}`} />
-              <h2 className="font-hud-display truncate text-lg font-bold tracking-[0.12em] text-cyan-50 hud-glow-cyan">
+      <div className="hud-panel hud-corners shrink-0 rounded-sm px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0 basis-full">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${ciMeta.dotClass}`} />
+              <h2 className="truncate text-2xl font-semibold tracking-tight text-white" title={repo.fullName}>
                 {repo.name}
               </h2>
               <span className="font-hud-mono inline-flex items-center gap-1 rounded-sm border border-cyan-500/30 bg-cyan-950/60 px-2 py-0.5 text-[10px] text-cyan-300">
@@ -99,19 +99,20 @@ export function RepoInspector({
               )}
             </div>
 
-            <p className="mt-1.5 text-xs text-slate-300">
-              {repo.description || `Repository ${repo.fullName} — live telemetry uplink active.`}
+            <p className="mt-1 line-clamp-2 text-sm text-slate-400" title={repo.description ?? undefined}>
+              {repo.description || repo.fullName}
             </p>
           </div>
 
           {/* Right action buttons + CI Banner */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full flex-wrap items-center gap-2">
             <div
-              className={`font-hud-mono flex items-center gap-2 rounded-sm border px-3 py-1.5 text-[11px] ${ciMeta.badgeClass}`}
+              title={ciSummary}
+              className={`font-hud-mono mr-auto flex min-w-0 items-center gap-2 rounded-sm border px-2 py-1.5 text-[11px] ${ciMeta.badgeClass}`}
             >
               <CiStatusIcon state={ciState} className="h-3.5 w-3.5" />
               <span className="font-semibold tracking-wider uppercase">{ciMeta.label}</span>
-              <span className="hidden opacity-80 xl:inline">· {ciSummary}</span>
+              <span className="hud-ci-detail truncate opacity-80">· {ciSummary}</span>
             </div>
 
             <button
@@ -136,7 +137,7 @@ export function RepoInspector({
         </div>
 
         {/* Telemetry stat bar */}
-        <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 border-t border-cyan-500/15 pt-2.5 font-hud-mono text-[11px] text-slate-400">
+        <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-cyan-500/15 pt-2 font-hud-mono text-[11px] text-slate-400">
           <span className="flex items-center gap-1.5">
             <Star className="h-3.5 w-3.5 text-cyan-400" />
             <strong className="text-cyan-100">{repo.stargazersCount}</strong> stars
@@ -167,9 +168,9 @@ export function RepoInspector({
       </div>
 
       {/* Main Split Body: Browsable File Tree + Live Telemetry Tabs */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-12">
+      <div className="hud-inspector-body grid flex-1 gap-3">
         {/* Left: File Tree (5 cols) */}
-        <div className="min-h-0 lg:col-span-5">
+        <div className="min-h-0 min-w-0">
           <FileTreePanel
             owner={repo.owner}
             repoName={repo.name}
@@ -181,15 +182,15 @@ export function RepoInspector({
         </div>
 
         {/* Right: Commits / PRs / Issues / CI (7 cols) */}
-        <div className="hud-panel hud-corners flex min-h-0 flex-col overflow-hidden rounded-sm lg:col-span-7">
+        <div className="hud-panel hud-corners flex min-h-0 min-w-0 flex-col overflow-hidden rounded-sm">
           {/* Tab Strip */}
-          <div className="flex items-center gap-1 border-b border-cyan-500/20 px-2.5 pt-2">
+          <div className="hud-tabs hud-scroll flex shrink-0 items-center overflow-x-auto border-b border-cyan-500/20">
             {(
               [
                 { id: 'commits', label: 'Commits', count: commits.length, icon: GitCommitHorizontal },
-                { id: 'pulls', label: 'Open PRs', count: pulls.length, icon: GitPullRequest },
-                { id: 'issues', label: 'Open Issues', count: issues.length, icon: CircleDot },
-                { id: 'ci', label: 'CI / Checks', count: checks.length, icon: ShieldCheck },
+                { id: 'pulls', label: 'PRs', count: pulls.length, icon: GitPullRequest },
+                { id: 'issues', label: 'Issues', count: issues.length, icon: CircleDot },
+                { id: 'ci', label: 'CI', count: checks.length, icon: ShieldCheck },
               ] as const
             ).map((tab) => {
               const Icon = tab.icon;
@@ -199,7 +200,8 @@ export function RepoInspector({
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`font-hud-mono flex cursor-pointer items-center gap-1.5 rounded-t-sm border-b-2 px-3 py-2 text-[11px] tracking-wider uppercase transition ${
+                  aria-pressed={active}
+                  className={`flex flex-1 cursor-pointer items-center justify-center gap-1 border-b-2 px-1.5 py-2.5 text-xs font-medium transition ${
                     active
                       ? 'border-cyan-300 bg-cyan-500/15 text-cyan-50'
                       : 'border-transparent text-slate-400 hover:bg-cyan-500/5 hover:text-cyan-200'

@@ -1,6 +1,8 @@
 # HUD — TabletRx Labs Command Center (Milestone 4)
 
-A Tony Stark / JARVIS-inspired full-screen engineering command center built for **Jeffrey Goldner** (`@ilovepeersupport-coder`), founder of **TabletRx Labs** and creator of **Tabwyn** (behavioral health EHR). Designed for 1920×1080+ wall monitors and TVs.
+A Tony Stark / JARVIS-inspired full-screen engineering command center built for **Jeffrey Goldner** (`@ilovepeersupport-coder`), founder of **TabletRx Labs** and creator of **Tabwyn** (behavioral health EHR). Designed for 1920×1080+ wall monitors and TVs, with a scrollable layout on smaller screens.
+
+The Full and TV layouts show the selected repository alongside up to five neighbors in the constellation. Select a node to inspect it, toggle **3D preview** to load WebGL in the tile, or expand the full **3D Map**. The globe artwork (`public/orbit.webp`) uses public-domain Natural Earth coastlines via `world-atlas`; its geographic paths are decorative, not server locations.
 
 ## Stack
 
@@ -29,7 +31,7 @@ A Tony Stark / JARVIS-inspired full-screen engineering command center built for 
 - **TV / kiosk mode** — auto-rotate views, Screen Wake Lock, fullscreen, larger type, idle cursor hide
 - **Repo insights** — 12-week heatmap, languages, PR age, contributors; 3D nodes pulse on activity / turn red on CI fail
 - **History charts** — uptime latency + deploy health (Redis or memory), throttled writes
-- **STORE: REDIS / STORE: MEMORY** indicator in the header status strip
+- **Store: Redis / Store: Memory** indicator in the dashboard status strip
 - **Sci-fi SFX** — Web Audio API oscillators/noise (no audio files); click/hover/open/close/confirm/listen/success/error/boot/klaxon; header SFX toggle + volume + **M** mute; respects `prefers-reduced-motion`
 
 ## Local Setup
@@ -73,7 +75,7 @@ When `KV_REST_API_URL` + `KV_REST_API_TOKEN` (or `UPSTASH_REDIS_REST_*`) are set
 - Uptime / Vercel health history (writes throttled: on change or ≥ ~3 minutes)
 - Timeline events (append-only / throttled rewrite)
 
-Header chip: **STORE: REDIS** vs **STORE: MEMORY**.
+The dashboard's **Store** readout shows **Redis** or **Memory**.
 
 ## JARVIS Webhook Contract
 
