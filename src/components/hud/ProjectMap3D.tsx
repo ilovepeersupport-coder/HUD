@@ -9,7 +9,7 @@ import type { RepoDetailsApiResponse, RepoSummary } from '@/lib/github/types';
 import { MapControls, filterReposForSearch } from './MapControls';
 import { MapSidePanel } from './MapSidePanel';
 
-const ProjectMap3DScene = dynamic(
+export const ProjectMap3DScene = dynamic(
   () => import('./ProjectMap3DScene').then((mod) => mod.ProjectMap3DScene),
   {
     ssr: false,

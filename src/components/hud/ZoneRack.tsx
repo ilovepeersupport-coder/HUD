@@ -144,17 +144,18 @@ export function LayoutPresetBar({ preset, onChange }: LayoutPresetBarProps) {
     <div
       role="group"
       aria-label="Layout presets"
-      className="flex shrink-0 items-center gap-1 rounded-sm border border-cyan-500/20 bg-[#020a15]/70 p-0.5"
+      className="flex shrink-0 items-center gap-1 rounded-md border border-slate-700/80 bg-[#020a15]/70 p-1"
     >
       {PRESETS.map((item) => (
         <button
           key={item.id}
           type="button"
           onClick={() => onChange(item.id)}
-          className={`font-hud-mono cursor-pointer rounded-sm px-2 py-1 text-[9px] tracking-[0.14em] uppercase transition ${
+          aria-pressed={preset === item.id}
+          className={`flex-1 cursor-pointer rounded-sm px-2.5 py-1 text-xs font-semibold transition ${
             preset === item.id
-              ? 'bg-cyan-500/25 text-cyan-50'
-              : 'text-cyan-400/70 hover:text-cyan-100'
+              ? 'bg-cyan-300 text-slate-950'
+              : 'text-slate-400 hover:text-cyan-100'
           }`}
         >
           {item.label}

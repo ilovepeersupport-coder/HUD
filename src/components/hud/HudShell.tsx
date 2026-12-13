@@ -44,6 +44,7 @@ import { StatusHero } from './StatusHero';
 import { TimelineView } from './TimelineView';
 import { TopHeader } from './TopHeader';
 import { LayoutPresetBar, ZoneRack } from './ZoneRack';
+import './workspace.css';
 
 const AUTO_REFRESH_SECONDS = 60;
 const BOOT_SESSION_KEY = 'hud_boot_seen_v1';
@@ -496,7 +497,7 @@ export function HudShell({
   const activeDetails = selectedRepo ? detailsByFullName[selectedRepo.fullName] ?? null : null;
 
   return (
-    <div className="relative flex h-screen w-screen flex-col overflow-hidden hud-grid-bg">
+    <div className="hud-shell relative flex h-dvh w-full flex-col overflow-hidden hud-grid-bg">
       {showBoot && (
         <BootSequence onComplete={handleCompleteBoot} reducedMotion={reducedMotion} />
       )}
@@ -511,8 +512,6 @@ export function HudShell({
         syncedAt={syncedAt}
         syncing={syncing}
         secondsToNextSync={secondsToNextSync}
-        deployHealth={deployHealth}
-        storageMode={jarvisStorageMode}
         alertCount={alertCount}
         onOpenAlerts={() => {
           setAlertsOpen(true);
@@ -575,16 +574,15 @@ export function HudShell({
         </div>
       )}
 
-      <main className="relative flex min-h-0 flex-1 flex-col gap-1.5 overflow-hidden p-2 md:gap-2 md:p-2.5">
+      <main className="hud-workspace relative flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-2 md:px-4 md:py-3">
         {(viewMode === 'dashboard' || viewMode === 'alerts') && (
-          <div className="flex shrink-0 items-center gap-2">
-            <div className="min-w-0 flex-1">
+          <div className="flex shrink-0 flex-col items-stretch gap-2 lg:flex-row lg:items-center lg:gap-4">
+            <div className="min-w-0 lg:flex-1">
               <StatusHero
                 deployHealth={deployHealth}
                 alertCount={alertCount}
                 storageMode={jarvisStorageMode}
                 repos={repos}
-                compact
                 large={kioskActive && layout.tv}
                 onOpenAlerts={() => {
                   setAlertsOpen(true);
@@ -597,16 +595,7 @@ export function HudShell({
           </div>
         )}
 
-        <div className="flex min-h-0 flex-1 gap-2 overflow-hidden">
-          {viewMode !== 'map3d' && viewMode !== 'timeline' && viewMode !== 'dashboard' && viewMode !== 'alerts' && (
-            <RepoListSidebar
-              repos={repos}
-              selectedFullName={selectedRepo?.fullName ?? null}
-              onSelectRepo={(repo) => setSelectedRepo(repo)}
-              loading={loadingRepos}
-            />
-          )}
-
+        <div className="flex min-h-0 flex-1 gap-3 overflow-hidden">
           {viewMode === 'dashboard' || viewMode === 'alerts' ? (
             layout.prefs.preset === 'full' || layout.prefs.preset === 'tv' ? (
               <FullCommandWall
@@ -644,7 +633,7 @@ export function HudShell({
                 const show = (id: PanelId) =>
                   zone.panels.includes(id) && !layout.prefs.hiddenPanels.includes(id);
                 return (
-                  <div className="grid min-h-0 flex-1 grid-cols-1 gap-2 overflow-hidden lg:grid-cols-12 lg:gap-2">
+                  <div className="hud-zone hud-scroll grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto lg:grid-cols-12">
                     {zone.id === 'code' && (
                       <>
                         {show('repos') && (
@@ -658,7 +647,7 @@ export function HudShell({
                           </div>
                         )}
                         {show('inspector') && (
-                          <div className="min-h-0 min-w-0 lg:col-span-6">
+                          <div className="hud-zone-inspector min-h-0 min-w-0 lg:col-span-6">
                             <RepoInspector
                               selectedRepo={selectedRepo}
                               details={activeDetails}
@@ -727,7 +716,13 @@ export function HudShell({
             </ZoneRack>
             )
           ) : viewMode === 'deployments' ? (
-            <>
+            <div className="hud-deploys hud-scroll">
+              <RepoListSidebar
+                repos={repos}
+                selectedFullName={selectedRepo?.fullName ?? null}
+                onSelectRepo={setSelectedRepo}
+                loading={loadingRepos}
+              />
               <DeploymentsPanel
                 repos={repos}
                 onOpen3DMap={() => setViewMode('map3d')}
@@ -735,7 +730,7 @@ export function HudShell({
                 forceRefresh={deployForceRefresh}
                 onHealthChange={setDeployHealth}
               />
-              <div className="flex w-[min(360px,38vw)] shrink-0 flex-col gap-3 overflow-hidden">
+              <div className="grid min-h-0 grid-rows-[40%_1fr] gap-3">
                 <HistoryCharts refreshKey={deployRefreshKey} />
                 <BotsPanel
                   missions={jarvisMissions}
@@ -745,7 +740,7 @@ export function HudShell({
                   onFocusBotConsumed={() => setFocusBotName(null)}
                 />
               </div>
-            </>
+            </div>
           ) : viewMode === 'timeline' ? (
             <TimelineView refreshKey={deployRefreshKey} />
           ) : (

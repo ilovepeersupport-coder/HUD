@@ -573,7 +573,7 @@ export function JarvisCommandBar({
   }, [applyAction, muted]);
 
   return (
-    <footer className="hud-panel relative z-30 shrink-0 border-x-0 border-b-0 px-4 py-2.5">
+    <footer className="hud-panel hud-command relative z-30 shrink-0 border-x-0 border-b-0 px-2 py-2.5 md:px-4">
       {logOpen && (
         <div className="absolute bottom-[calc(100%+8px)] left-4 right-4 z-40 mx-auto max-w-3xl overflow-hidden rounded-sm border border-cyan-400/35 bg-[#020914]/96 shadow-[0_0_28px_rgba(0,229,255,0.18)] backdrop-blur-md">
           <div className="flex items-center justify-between border-b border-cyan-500/25 px-3.5 py-2.5">
@@ -607,7 +607,7 @@ export function JarvisCommandBar({
             </button>
           </div>
 
-          <div className="hud-scroll max-h-[22rem] space-y-2 overflow-y-auto p-3 font-hud-mono">
+          <div className="hud-scroll max-h-[min(22rem,42dvh)] space-y-2 overflow-y-auto p-3 font-hud-mono">
             {commands.length === 0 ? (
               <div className="rounded-sm border border-cyan-500/20 bg-[#020812]/80 p-4 text-center text-xs text-slate-400">
                 No commands yet. Try &ldquo;hey jarvis show me the map&rdquo; or &ldquo;brief me&rdquo;.
@@ -696,7 +696,7 @@ export function JarvisCommandBar({
       )}
 
       <div className="flex items-center gap-3">
-        <div className="flex shrink-0 items-center gap-2.5">
+        <div className="hidden shrink-0 items-center gap-2.5 sm:flex">
           <ListeningOrb active={listening} wake={wakeMode} />
           <div className="hidden leading-tight sm:block">
             <div className="flex items-center gap-1.5">
@@ -720,13 +720,13 @@ export function JarvisCommandBar({
                 ? 'ALWAYS LISTENING // SAY “HEY JARVIS”…'
                 : listening
                   ? 'PUSH-TO-TALK ACTIVE // RELEASE TO SEND'
-                  : 'VOICE + FUZZY LOCAL INTENTS'}
+                  : 'HOLD SPACE TO TALK'}
             </p>
           </div>
           <Waveform active={listening} />
         </div>
 
-        <form onSubmit={handleSubmit} className="flex flex-1 items-center gap-2">
+        <form onSubmit={handleSubmit} className="flex min-w-0 flex-1 items-center gap-1 sm:gap-2">
           <button
             type="button"
             onMouseDown={(e) => {
@@ -738,6 +738,7 @@ export function JarvisCommandBar({
               beginPushToTalk();
             }}
             disabled={wakeMode}
+            aria-label="Hold to talk to JARVIS"
             title={
               wakeMode
                 ? 'Wake-word mode is on — push-to-talk disabled'
@@ -768,6 +769,8 @@ export function JarvisCommandBar({
           <button
             type="button"
             onClick={() => persistWake(!wakeMode)}
+            aria-label="Hey Jarvis wake mode"
+            aria-pressed={wakeMode}
             title={wakeMode ? 'Disable Hey Jarvis wake-word mode' : 'Enable always-listening Hey Jarvis'}
             className={`font-hud-mono flex h-9 cursor-pointer items-center gap-1.5 rounded-sm border px-2.5 text-[11px] tracking-wider uppercase transition ${
               wakeMode
@@ -792,10 +795,10 @@ export function JarvisCommandBar({
             onBlur={() => {
               inputFocusedRef.current = false;
             }}
-            placeholder='JARVIS // "hey jarvis open the 3D", "brief me", "pull up tabletrx"…'
+            placeholder='Ask JARVIS… Try “brief me” or “open the 3D map”'
             aria-label="JARVIS command bar"
             disabled={submitting}
-            className={`font-hud-mono h-9 flex-1 rounded-sm border bg-[#020914]/85 px-3.5 text-xs text-cyan-100 placeholder-cyan-700/90 outline-none transition focus:border-cyan-300/70 ${
+            className={`h-10 min-w-0 flex-1 rounded-sm border bg-[#020914]/85 px-3 text-sm text-cyan-100 placeholder-slate-400 outline-none transition focus:border-cyan-300/70 ${
               listening
                 ? 'border-cyan-300/70 shadow-[0_0_16px_rgba(0,229,255,0.2)]'
                 : 'border-cyan-500/35'
@@ -819,6 +822,8 @@ export function JarvisCommandBar({
           <button
             type="button"
             onClick={() => persistLogOpen(!logOpen)}
+            aria-label="Toggle JARVIS activity log"
+            aria-expanded={logOpen}
             title="Toggle JARVIS activity log"
             className={`font-hud-mono flex h-9 cursor-pointer items-center gap-1.5 rounded-sm border px-2.5 text-[11px] tracking-wider uppercase transition ${
               logOpen
@@ -836,17 +841,19 @@ export function JarvisCommandBar({
           <button
             type="submit"
             disabled={submitting || !displayValue.trim()}
-            className="font-hud-mono flex h-9 cursor-pointer items-center gap-1.5 rounded-sm border border-cyan-400/40 bg-cyan-500/10 px-3.5 text-[11px] tracking-wider text-cyan-200 uppercase transition hover:border-cyan-300 hover:bg-cyan-400/20 disabled:cursor-not-allowed disabled:opacity-50"
+            aria-label="Send command"
+            className="flex h-10 cursor-pointer items-center gap-2 rounded-sm bg-cyan-300 px-4 text-sm font-bold text-slate-950 transition hover:bg-cyan-200 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {submitting ? <Zap className="h-3.5 w-3.5 animate-pulse" /> : <Send className="h-3.5 w-3.5" />}
             <span className="hidden sm:inline">SEND</span>
           </button>
         </form>
 
-        <div className="hidden items-center gap-2 font-hud-mono text-[10px] text-slate-500 2xl:flex">
-          <span>[⌘K]</span>
-          <span>[?]</span>
-          <span>[SPACE] PTT</span>
+        <div className="hidden items-center gap-1 font-hud-mono text-[11px] text-slate-400 lg:flex">
+          <button type="button" className="hud-tool" onClick={onOpenPalette} aria-label="Open command palette">
+            Ctrl K
+          </button>
+          <button type="button" className="hud-tool" onClick={onOpenHelp} aria-label="Keyboard shortcuts">?</button>
         </div>
       </div>
     </footer>

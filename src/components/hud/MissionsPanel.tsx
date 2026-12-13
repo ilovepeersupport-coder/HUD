@@ -31,8 +31,9 @@ export function MissionsPanel({ missions }: { missions: JarvisCommandRecord[] })
       </div>
       <div className="hud-scroll flex-1 space-y-2 overflow-y-auto p-3 font-hud-mono">
         {missions.length === 0 ? (
-          <div className="rounded-sm border border-cyan-500/20 bg-[#020812]/80 p-3 text-[10px] text-slate-400">
-            No missions yet. When the bot posts missionTitle / missionStatus on callback, they appear here.
+          <div className="flex items-center gap-3 p-1 text-xs text-slate-400">
+            <Rocket size={20} className="shrink-0 text-cyan-400/60" />
+            <span>Mission updates from your bot crew will appear here.</span>
           </div>
         ) : (
           missions.map((mission) => {

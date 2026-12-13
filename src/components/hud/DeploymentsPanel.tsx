@@ -41,8 +41,8 @@ interface DeploymentsPanelProps {
   refreshKey: number;
   forceRefresh: boolean;
   onHealthChange?: (health: DeployHealthSummary) => void;
-  /** Override root sizing — Full wall passes fill width; rail views keep max 320px. */
-  className?: string;
+  /** The full wall has its own interactive constellation. */
+  compact?: boolean;
 }
 
 type LatencyHistory = Record<string, number[]>;
@@ -194,18 +194,10 @@ function LatencySparkline({
 
 function TokenNotConfigured({ envName }: { envName: string }) {
   return (
-    <div className="rounded-sm border border-dashed border-cyan-500/30 bg-[#020a16]/75 p-3">
-      <div className="flex items-center gap-2 text-[11px] text-cyan-200">
-        <KeyRound className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
-        <span className="font-semibold tracking-wider uppercase">
-          TOKEN NOT CONFIGURED // set {envName}
-        </span>
-      </div>
-      <p className="mt-1.5 text-[10px] leading-relaxed text-slate-400">
-        Add <span className="text-cyan-300">{envName}</span> in Vercel Project Settings → Environment
-        Variables. Tokens never leave the server.
-      </p>
-    </div>
+    <p className="flex items-start gap-2 text-[11px] leading-relaxed text-slate-400">
+      <KeyRound className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+      <span>Set <code className="text-cyan-200">{envName}</code> on the server to connect.</span>
+    </p>
   );
 }
 
@@ -615,7 +607,7 @@ export function DeploymentsPanel({
   refreshKey,
   forceRefresh,
   onHealthChange,
-  className,
+  compact = false,
 }: DeploymentsPanelProps) {
   const [data, setData] = useState<DeploymentsOverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -672,14 +664,9 @@ export function DeploymentsPanel({
   );
 
   return (
-    <aside
-      className={
-        className ??
-        'hidden h-full w-full max-w-[320px] min-w-0 shrink-0 flex-col gap-3 overflow-hidden xl:flex'
-      }
-    >
+    <aside className="hud-providers flex h-full min-w-0 flex-col gap-3 overflow-hidden">
       {/* Quick-launch 3D Holographic Orbital Radar Preview */}
-      <button
+      {!compact && <button
         type="button"
         onClick={onOpen3DMap}
         className="hud-panel hud-corners hud-panel-interactive group relative shrink-0 cursor-pointer overflow-hidden rounded-sm p-3.5 text-left"
@@ -759,9 +746,9 @@ export function DeploymentsPanel({
             {nodeCountLabel}
           </span>
         </div>
-      </button>
+      </button>}
 
-      {/* Live Milestone 2 Deployments Panel */}
+      {/* Provider health */}
       <div className="hud-panel hud-corners flex min-h-0 flex-1 flex-col overflow-hidden rounded-sm">
         <div className="flex items-center justify-between border-b border-cyan-500/20 px-3.5 py-3">
           <div className="flex items-center gap-2">

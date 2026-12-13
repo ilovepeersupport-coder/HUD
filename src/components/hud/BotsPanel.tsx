@@ -232,7 +232,7 @@ export function BotsPanel({
           ref={composeRef}
           role="dialog"
           aria-label={`Compose message to ${selected.name}`}
-          className="border-t border-cyan-500/20 bg-[#020914]/95 p-3"
+          className="hud-scroll max-h-[80%] overflow-y-auto border-t border-cyan-500/20 bg-[#020914]/95 p-3"
         >
           <div className="mb-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -255,7 +255,7 @@ export function BotsPanel({
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               placeholder={`Message ${selected.name}…`}
-              className="font-hud-mono h-9 flex-1 rounded-sm border border-cyan-500/35 bg-[#020914]/85 px-3 text-xs text-cyan-100 outline-none focus:border-cyan-300/70"
+              className="font-hud-mono h-9 min-w-0 flex-1 rounded-sm border border-cyan-500/35 bg-[#020914]/85 px-3 text-xs text-cyan-100 outline-none focus:border-cyan-300/70"
               aria-label={`Message ${selected.name}`}
             />
             <button

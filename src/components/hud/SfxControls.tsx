@@ -103,7 +103,7 @@ export function SfxControls({ compact = false }: SfxControlsProps) {
           setSfxVolume(next);
           if (getSfxVolume() > 0 && isSfxEnabled()) playSfx('hover');
         }}
-        className={`h-1 cursor-pointer accent-cyan-400 disabled:opacity-40 ${compact ? 'w-10' : 'w-14'}`}
+        className={`h-1 cursor-pointer accent-cyan-400 disabled:opacity-40 ${compact ? 'hidden w-10 md:block' : 'w-14'}`}
         aria-label="SFX volume"
       />
       <kbd className="hidden rounded border border-cyan-500/25 px-1 text-[9px] text-cyan-500/80 min-[1600px]:inline">

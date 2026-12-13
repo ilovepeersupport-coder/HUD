@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   applyPreset,
+  createDefaultLayoutPrefs,
   loadLayoutPrefs,
   saveLayoutPrefs,
   type LayoutPrefs,
@@ -11,7 +12,8 @@ import {
 } from '@/lib/hud/layout';
 
 export function useLayoutPrefs() {
-  const [prefs, setPrefs] = useState<LayoutPrefs>(() => loadLayoutPrefs());
+  // Match the server's first render; restore this device's preset after hydration.
+  const [prefs, setPrefs] = useState<LayoutPrefs>(() => createDefaultLayoutPrefs());
   const [activeZone, setActiveZone] = useState<ZoneId>('code');
   const [hydrated, setHydrated] = useState(false);
 

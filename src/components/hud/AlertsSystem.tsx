@@ -200,12 +200,11 @@ export function AlertsChip({
       <button
         type="button"
         onClick={onClick}
-        className="hidden items-center gap-1 rounded-sm border border-cyan-500/25 bg-cyan-950/40 px-2 py-1 text-[10px] tracking-wider text-cyan-400/80 uppercase xl:flex"
+        className="hud-tool"
         title="Open alerts"
         aria-label="Open alerts"
       >
-        <Bell className="h-3 w-3" />
-        <span>0</span>
+        <Bell size={16} />
       </button>
     );
   }
